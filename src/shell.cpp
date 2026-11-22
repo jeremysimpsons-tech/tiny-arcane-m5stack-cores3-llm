@@ -247,6 +247,29 @@ void drawSettings() {
   canvas.clearClipRect();
 }
 
+// Home and settings are each a full-screen sprite. Painting the home page
+// across the whole panel, then the settings page on top, flashes the home
+// page through the settings area on every tick of the slide. Each sprite is
+// clipped to the pixels it actually owns.
+void presentSettings() {
+  int slide = (int)panelX;
+  if (slide < 0) slide = 0;
+  else if (slide > width) slide = width;
+
+  const bool split = slide > 0 && slide < width;
+  if (slide > 0) {
+    if (split) M5.Display.setClipRect(0, 0, slide, height);
+    presentHome();
+    if (split) M5.Display.clearClipRect();
+  }
+  if (slide < width) {
+    if (split) M5.Display.setClipRect(slide, 0, width - slide, height);
+    drawSettings();
+    canvas.pushSprite(slide, 0);
+    if (split) M5.Display.clearClipRect();
+  }
+}
+
 void activateRow(int index, int row, int localX) {
   const bool adjust = localX > detailW() - 110;
   const bool plus = localX > detailW() - 56;
@@ -439,11 +462,8 @@ void shellTick(CenterPhase phase) {
     delay(40);
     return;
   }
-  if (panelX > 0.5f || !settingsVisible) presentHome();
-  if (settingsVisible) {
-    drawSettings();
-    canvas.pushSprite((int)panelX, 0);
-  }
+  if (settingsVisible) presentSettings();
+  else presentHome();
   const uint32_t spent = millis() - start;
   if (spent < 33) delay(33 - spent);
 }

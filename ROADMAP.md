@@ -61,6 +61,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Releases
 
+- v0.5.1 — Opening Settings no longer flashes the home page while the panel slides in.
 - v0.5.0 — Home pages follow the finger into Settings. Display, look, and system choices stay in the Core S3 flash. Wake phrases are heard again.
 - v0.4.0 — Splash reads 100% when voice is ready. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. Speech is American MeloTTS. The module startup chime is off.
 - v0.3.1 — StackFlow is updated on the module and qwen3-0.6B is installed.
@@ -71,6 +72,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Changelog
 
+- 2026-11-22 — Opening Settings paints the home page and the settings panel in separate strips, so the home page no longer flashes through Settings while the panel slides in. Released as v0.5.1.
 - 2026-11-22 — Wake phrases use the assistant's name: Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane (D-017).
 - 2026-11-22 — A square beside Listening, Thinking, or Speaking stops that turn. The speaker goes quiet and the next wake phrase still works (D-021).
 - 2026-11-22 — Wake setup is back to the newline phrase list that heard Mini Arcane and Hey Mini. Boot no longer changes the CPU clock before the module UART is up (D-017). Released as v0.5.0.
