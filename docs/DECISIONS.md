@@ -89,3 +89,9 @@ The wake word is HELLO. That is the English keyword the module's wake model ship
 The requested model is `qwen3-0.6B-ax630c` (D-007). If that pack is not installed, the firmware asks for the factory `qwen2.5-0.5B-prefill-20e`. Replies are capped at 48 tokens and thinking mode is left off so a turn fits the small context and stays speakable. The module's speaker plays the reply.
 
 Speech output tries the English packs the module may already have, in this order: `melotts-en-us`, `melotts-en-default`, `single-speaker-english-fast`, `single_speaker_english_fast`. The first one that starts is the one that speaks.
+
+## D-014 — Update StackFlow in place (2026-11-22)
+
+The module stays on its Ubuntu image. StackFlow was updated from the M5 package repo, and `qwen3-0.6B-ax630c` 0.4 was installed on the module eMMC (932 MB under `/opt/m5stack/data/qwen3-0.6B-ax630c`). The factory `qwen2.5-0.5B-prefill-20e` pack remains as the fallback (D-007, D-013).
+
+Installed units: lib-llm 1.10, llm-sys 1.6, llm-audio 1.9, llm-asr 1.11, llm-kws 1.13, llm-llm 1.12, llm-melotts 1.11.

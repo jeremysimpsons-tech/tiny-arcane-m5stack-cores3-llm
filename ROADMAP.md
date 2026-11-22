@@ -62,6 +62,7 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Changelog
 
+- 2026-11-22 — Module StackFlow updated in place and `qwen3-0.6B-ax630c` installed (D-014).
 - 2026-11-22 — Phase 3 confirmed: a spoken turn plays from the module speaker (D-013). Released as v0.3.0.
 - 2026-11-22 — Phase 3 voice: say HELLO, then the strip follows Listening, Thinking, and Speaking (D-013).
 - 2026-11-22 — Home strip is battery percent and the state words. USB no longer leaves the boost fighting the laptop port (D-011, D-012). Released as v0.2.1.
