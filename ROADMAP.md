@@ -51,11 +51,13 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Releases
 
+- v0.2.1 — Home strip shows battery and the state words. The board stays on while USB is plugged in.
 - v0.2.0 — Home stage on Rings, and the panel stays on while running from the battery.
 - v0.1.0 — Boot splash on the Core S3: white/grey Akita, name, and loading bar.
 
 ## Changelog
 
+- 2026-11-22 — Home strip is battery percent and the state words. USB no longer leaves the boost fighting the laptop port (D-011, D-012). Released as v0.2.1.
 - 2026-11-22 — Phase 2 confirmed on the panel. Battery idle no longer latches the PMIC off (D-011). Released as v0.2.0.
 - 2026-11-22 — Phase 2 home stage: Rings center look, tap past the splash, Voice toggle.
 - 2026-11-22 — Phase 1 splash confirmed on the panel. Released as v0.1.0.

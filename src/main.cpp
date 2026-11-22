@@ -39,11 +39,40 @@ const char* resetCause(esp_reset_reason_t reason) {
   }
 }
 
+// On USB the laptop already feeds the 5 V bus. The boost M5 turns on at boot
+// fights that port and the board latches off. Park the boost while VBUS is
+// present, and cap what the charger pulls so the port is not tripped. On
+// battery the boost is left as M5 set it, and it is restored after unplugging.
+// A four-second side-button hold still powers off.
+void applyPowerSource(bool force) {
+  auto& pmu = M5.Power.Axp2101;
+  const bool vbus = pmu.isVBUS();
+  static int fedFromUsb = -1;
+  if (vbus) {
+    if (force || fedFromUsb != 1) {
+      M5.Power.setExtOutput(false);
+      M5.Power.setUsbOutput(false);
+      fedFromUsb = 1;
+    }
+    if (pmu.getBatState()) {
+      uint8_t limit = 0;
+      if (pmu.readRegister(0x16, &limit, 1)) {
+        pmu.writeRegister8(0x16, (limit & ~0x07) | 0x01);  // 500 mA from the laptop
+      }
+      uint8_t dpm = 0;
+      if (pmu.readRegister(0x15, &dpm, 1)) {
+        pmu.writeRegister8(0x15, dpm & ~0x0F);  // accept a soft USB port down to 3.88 V
+      }
+    }
+    return;
+  }
+  if (fedFromUsb == 1) M5.Power.setExtOutput(true);
+  fedFromUsb = 0;
+}
+
 // Keep the Core S3 from latching off while it sits on battery. A dip on the
-// system rail (USB falling asleep, or the module pulling the cell down) used
-// to trip the PMIC's cutoff. The rails then stayed off until the side button,
-// which is a cold boot, so the splash played again. A four-second hold of
-// that button still powers off.
+// system rail used to trip the PMIC's cutoff. The rails then stayed off until
+// the side button, which is a cold boot, so the splash played again.
 void holdRails(bool logCause) {
   auto& pmu = M5.Power.Axp2101;
   uint8_t off = 0;
@@ -64,6 +93,7 @@ void holdRails(bool logCause) {
   pmu.bitOff(0x23, 0x1F);          // a DCDC dip browns the ESP out; it must not latch off
   pmu.bitOff(0x26, 0x01);          // PMIC sleep off
   pmu.bitOff(0x10, 0x04);          // a 16 s press must not shut the rails
+  applyPowerSource(false);
 
   if (logCause) {
     Serial.printf("power hold: last off %s (0x%02x), esp %s\n",
@@ -81,6 +111,8 @@ void setup() {
   M5.Display.setBrightness(200);
   M5.Speaker.setVolume(0);
   Serial.begin(115200);
+  // Speaker init can turn the 5 V boost back on. Park it again if USB is in.
+  applyPowerSource(true);
   holdRails(true);
   // Startup orientation on M5GFX 0.3 is already landscape. Do not call setRotation(1).
   g_splash.begin();
@@ -89,7 +121,7 @@ void setup() {
 void loop() {
   static uint32_t heldAt = 0;
   const uint32_t now = millis();
-  if (static_cast<int32_t>(now - heldAt) >= 10000) {
+  if (static_cast<int32_t>(now - heldAt) >= 1000) {
     holdRails(false);
     heldAt = now;
   }

@@ -73,3 +73,9 @@ The Core S3 draws this as arcs on a sprite at 30 fps. That is within the ESP32-S
 The firmware does not sleep. On battery the AXP2101 was still cutting the rails when the system voltage dipped (USB from the laptop going idle, or the module pulling the cell down). The screen went black, USB dropped, and the side button was a cold boot, so the splash played again.
 
 After `M5.begin()` the firmware turns the PMIC watchdog off, refuses PMIC sleep, and sets the battery cutoff to 2.6 V. A dip browns the ESP32 out and it restarts. It does not latch the board off. A four-second hold of the side button still powers off. The first serial line after boot names the previous power-off cause.
+
+While USB is plugged in, the laptop already feeds the 5 V bus. The boost is parked so it does not fight that port, and the charger draws at most 500 mA. Unplugging restores the boost. Battery-only running is unchanged apart from the cutoff above.
+
+## D-012 — Home strip (2026-11-22)
+
+The top strip does not say Arcane, and it has no Voice control. That label was using the only free space on the 320×240 panel. The strip shows the battery percent, and the state when the device is not idle: Listening..., Thinking..., or Speaking.... Idle leaves that side blank. Listen, think, and speak are still automatic (D-010). The control that turns voice on comes with the voice phase.

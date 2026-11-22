@@ -18,10 +18,8 @@ class Stage {
   void draw(uint32_t now);
   void drawRings(int cx, int cy, int diameter, CenterPhase phase, uint32_t now);
   void drawArcane(int cx, int cy, int diameter, CenterPhase phase);
-  bool voiceHit(int x, int y) const;
 
   bool _ready = false;
-  bool _voice = false;
   CenterLook _look = CenterLook::Rings;
   int _w = 320;
   int _h = 240;

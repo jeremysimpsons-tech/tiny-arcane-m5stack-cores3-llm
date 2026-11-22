@@ -87,11 +87,11 @@ float scaleFor(CenterPhase phase) {
   return 1.05f;
 }
 
-const char* phaseName(CenterPhase phase) {
-  if (phase == CenterPhase::Listen) return "Listen";
-  if (phase == CenterPhase::Think) return "Think";
-  if (phase == CenterPhase::Speak) return "Speak";
-  return "Idle";
+const char* statusText(CenterPhase phase) {
+  if (phase == CenterPhase::Listen) return "Listening...";
+  if (phase == CenterPhase::Think) return "Thinking...";
+  if (phase == CenterPhase::Speak) return "Speaking...";
+  return "";
 }
 
 }  // namespace
@@ -112,10 +112,6 @@ void Stage::begin() {
   canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_center);
   _batteryAt = 0;
-}
-
-bool Stage::voiceHit(int x, int y) const {
-  return x >= _w - 86 && y >= 0 && y <= 32;
 }
 
 void Stage::drawArcane(int cx, int cy, int diameter, CenterPhase phase) {
@@ -173,7 +169,7 @@ void Stage::draw(uint32_t now) {
     _batteryAt = now;
   }
 
-  const CenterPhase phase = _voice ? CenterPhase::Listen : CenterPhase::Rest;
+  const CenterPhase phase = CenterPhase::Rest;
   canvas.fillScreen(kBg);
 
   const int top = 30;
@@ -190,10 +186,9 @@ void Stage::draw(uint32_t now) {
 
   canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_left);
-  canvas.setTextColor(kFg);
-  canvas.drawString("ARCANE", 8, 15);
   canvas.setTextColor(kGrey);
-  canvas.drawString(phaseName(phase), 78, 15);
+  const char* status = statusText(phase);
+  if (status[0] != '\0') canvas.drawString(status, 8, 15);
 
   char battery[16];
   if (_battery < 0) {
@@ -204,21 +199,11 @@ void Stage::draw(uint32_t now) {
     snprintf(battery, sizeof(battery), "%d%%", _battery);
   }
   canvas.setTextDatum(middle_right);
-  canvas.setTextColor(kGrey);
-  canvas.drawString(battery, _w - 92, 15);
-
-  canvas.setTextColor(_voice ? kCyan : kGrey);
-  canvas.drawString("Voice", _w - 8, 15);
+  canvas.drawString(battery, _w - 8, 15);
   canvas.setTextDatum(middle_center);
 }
 
 void Stage::tick() {
-  if (M5.Touch.getCount() > 0 && M5.Touch.getDetail().wasPressed()) {
-    const int x = M5.Touch.getDetail().x;
-    const int y = M5.Touch.getDetail().y;
-    if (voiceHit(x, y)) _voice = !_voice;
-  }
-
   if (!_ready) {
     delay(40);
     return;
