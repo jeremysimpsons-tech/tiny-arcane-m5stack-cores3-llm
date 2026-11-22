@@ -74,8 +74,18 @@ The firmware does not sleep. On battery the AXP2101 was still cutting the rails 
 
 After `M5.begin()` the firmware turns the PMIC watchdog off, refuses PMIC sleep, and sets the battery cutoff to 2.6 V. A dip browns the ESP32 out and it restarts. It does not latch the board off. A four-second hold of the side button still powers off. The first serial line after boot names the previous power-off cause.
 
-While USB is plugged in, the laptop already feeds the 5 V bus. The boost is parked so it does not fight that port, and the charger draws at most 500 mA. Unplugging restores the boost. Battery-only running is unchanged apart from the cutoff above.
+While USB is plugged in, the charger draws at most 500 mA and the Core S3 does not source 5 V out of its USB plug. The M-Bus 5 V rail stays on. The Module LLM is powered from that rail, and turning it off leaves the module dark and silent.
 
 ## D-012 — Home strip (2026-11-22)
 
 The top strip does not say Arcane, and it has no Voice control. That label was using the only free space on the 320×240 panel. The strip shows the battery percent, and the state when the device is not idle: Listening..., Thinking..., or Speaking.... Idle leaves that side blank. Listen, think, and speak are still automatic (D-010). The control that turns voice on comes with the voice phase.
+
+## D-013 — First spoken turn (2026-11-22)
+
+Voice is the Module LLM's own chain: wake word, speech-to-text, the model, and speech output. The Core S3 does not run that work. It opens UART port C (GPIO 18 receive, GPIO 17 transmit, 115200) and keeps drawing.
+
+The wake word is HELLO. That is the English keyword the module's wake model ships with. After it, the strip shows Listening..., then Thinking... until the first reply token, then Speaking... while the module plays the audio. The rings follow those same speeds. Idle is blank again after the reply.
+
+The requested model is `qwen3-0.6B-ax630c` (D-007). If that pack is not installed, the firmware asks for the factory `qwen2.5-0.5B-prefill-20e`. Replies are capped at 48 tokens and thinking mode is left off so a turn fits the small context and stays speakable. The module's speaker plays the reply.
+
+Speech output tries the English packs the module may already have, in this order: `melotts-en-us`, `melotts-en-default`, `single-speaker-english-fast`, `single_speaker_english_fast`. The first one that starts is the one that speaks.

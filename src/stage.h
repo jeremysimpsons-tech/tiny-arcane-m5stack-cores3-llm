@@ -13,6 +13,7 @@ class Stage {
  public:
   void begin();
   void tick();
+  void setPhase(CenterPhase phase);
 
  private:
   void draw(uint32_t now);
@@ -20,6 +21,7 @@ class Stage {
   void drawArcane(int cx, int cy, int diameter, CenterPhase phase);
 
   bool _ready = false;
+  CenterPhase _phase = CenterPhase::Rest;
   CenterLook _look = CenterLook::Rings;
   int _w = 320;
   int _h = 240;

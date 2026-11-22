@@ -114,6 +114,8 @@ void Stage::begin() {
   _batteryAt = 0;
 }
 
+void Stage::setPhase(CenterPhase phase) { _phase = phase; }
+
 void Stage::drawArcane(int cx, int cy, int diameter, CenterPhase phase) {
   const float fit = (diameter * 0.62f) / (float)kAkitaH * scaleFor(phase);
   canvas.setSwapBytes(true);
@@ -169,7 +171,7 @@ void Stage::draw(uint32_t now) {
     _batteryAt = now;
   }
 
-  const CenterPhase phase = CenterPhase::Rest;
+  const CenterPhase phase = _phase;
   canvas.fillScreen(kBg);
 
   const int top = 30;

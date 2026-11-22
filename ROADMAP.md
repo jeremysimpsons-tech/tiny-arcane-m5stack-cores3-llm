@@ -29,9 +29,13 @@ Splash, then a tap. Home opens on Arcane's Rings look (D-010). Voice in the top 
 - [x] Voice toggle, battery, state word
 - [x] Confirm on a Core S3 panel. On battery the screen stays on (D-011).
 
-## Phase 3 — Voice `[ ]`
+## Phase 3 — Voice `[x]`
 
-UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake, listen, a short reply, speak. One loaded model: `qwen3-0.6B-ax630c` unless a later decision changes the default (D-007).
+UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake word HELLO, then Listening, Thinking, and Speaking (D-013). Model `qwen3-0.6B-ax630c`, or the factory 0.5B pack if that one is not installed (D-007).
+
+- [x] UART and the module's wake, speech, model, and speech-output chain
+- [x] Strip and rings follow the turn
+- [x] Confirm a spoken turn on the Core S3 with the module
 
 ## Phase 4 — Handheld tools `[ ]`
 
@@ -51,12 +55,15 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Releases
 
+- v0.3.0 — Say HELLO. The module answers on its speaker, and the strip follows Listening, Thinking, and Speaking.
 - v0.2.1 — Home strip shows battery and the state words. The board stays on while USB is plugged in.
 - v0.2.0 — Home stage on Rings, and the panel stays on while running from the battery.
 - v0.1.0 — Boot splash on the Core S3: white/grey Akita, name, and loading bar.
 
 ## Changelog
 
+- 2026-11-22 — Phase 3 confirmed: a spoken turn plays from the module speaker (D-013). Released as v0.3.0.
+- 2026-11-22 — Phase 3 voice: say HELLO, then the strip follows Listening, Thinking, and Speaking (D-013).
 - 2026-11-22 — Home strip is battery percent and the state words. USB no longer leaves the boost fighting the laptop port (D-011, D-012). Released as v0.2.1.
 - 2026-11-22 — Phase 2 confirmed on the panel. Battery idle no longer latches the PMIC off (D-011). Released as v0.2.0.
 - 2026-11-22 — Phase 2 home stage: Rings center look, tap past the splash, Voice toggle.

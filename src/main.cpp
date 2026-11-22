@@ -3,6 +3,7 @@
 
 #include "splash.h"
 #include "stage.h"
+#include "voice.h"
 
 Splash g_splash;
 Stage g_stage;
@@ -39,35 +40,27 @@ const char* resetCause(esp_reset_reason_t reason) {
   }
 }
 
-// On USB the laptop already feeds the 5 V bus. The boost M5 turns on at boot
-// fights that port and the board latches off. Park the boost while VBUS is
-// present, and cap what the charger pulls so the port is not tripped. On
-// battery the boost is left as M5 set it, and it is restored after unplugging.
-// A four-second side-button hold still powers off.
+// The Module LLM takes 5 V from the M-Bus. Turning that rail off leaves its
+// light dark and the UART silent. Keep the rail on. Do not source 5 V out of
+// the Core S3 USB plug. Cap what the charger pulls from the laptop so the port
+// is not tripped. A four-second side-button hold still powers off.
 void applyPowerSource(bool force) {
   auto& pmu = M5.Power.Axp2101;
-  const bool vbus = pmu.isVBUS();
-  static int fedFromUsb = -1;
-  if (vbus) {
-    if (force || fedFromUsb != 1) {
-      M5.Power.setExtOutput(false);
-      M5.Power.setUsbOutput(false);
-      fedFromUsb = 1;
-    }
-    if (pmu.getBatState()) {
-      uint8_t limit = 0;
-      if (pmu.readRegister(0x16, &limit, 1)) {
-        pmu.writeRegister8(0x16, (limit & ~0x07) | 0x01);  // 500 mA from the laptop
-      }
-      uint8_t dpm = 0;
-      if (pmu.readRegister(0x15, &dpm, 1)) {
-        pmu.writeRegister8(0x15, dpm & ~0x0F);  // accept a soft USB port down to 3.88 V
-      }
-    }
-    return;
+  static bool railOn = false;
+  if (force || !railOn) {
+    if (M5.Power.setExtOutput(true)) M5.Power.setUsbOutput(false);
+    railOn = true;
   }
-  if (fedFromUsb == 1) M5.Power.setExtOutput(true);
-  fedFromUsb = 0;
+  if (pmu.isVBUS() && pmu.getBatState()) {
+    uint8_t limit = 0;
+    if (pmu.readRegister(0x16, &limit, 1)) {
+      pmu.writeRegister8(0x16, (limit & ~0x07) | 0x01);  // 500 mA from the laptop
+    }
+    uint8_t dpm = 0;
+    if (pmu.readRegister(0x15, &dpm, 1)) {
+      pmu.writeRegister8(0x15, dpm & ~0x0F);  // accept a soft USB port down to 3.88 V
+    }
+  }
 }
 
 // Keep the Core S3 from latching off while it sits on battery. A dip on the
@@ -111,11 +104,12 @@ void setup() {
   M5.Display.setBrightness(200);
   M5.Speaker.setVolume(0);
   Serial.begin(115200);
-  // Speaker init can turn the 5 V boost back on. Park it again if USB is in.
+  // Speaker init can change the 5 V rail. Put the module rail back.
   applyPowerSource(true);
   holdRails(true);
   // Startup orientation on M5GFX 0.3 is already landscape. Do not call setRotation(1).
   g_splash.begin();
+  voiceStart();
 }
 
 void loop() {
@@ -142,5 +136,6 @@ void loop() {
     }
     return;
   }
+  g_stage.setPhase(voicePhase());
   g_stage.tick();
 }
