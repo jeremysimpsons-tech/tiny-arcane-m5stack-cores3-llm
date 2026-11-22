@@ -1,0 +1,55 @@
+# Tiny Arcane
+
+Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
+
+Decisions are `D-xxx` in [docs/DECISIONS.md](docs/DECISIONS.md). Working rules: [RULES.md](RULES.md). Firmware checks are build, flash, and what the panel shows (D-009).
+
+Tiny Arcane is a standalone assistant for M5Stack Core S3 stacked with the Module LLM (AX630C). It does not call the laptop Arcane (D-001).
+
+The module already runs Ubuntu and StackFlow. Models, wake word, speech-to-text, and speech synthesis stay there (D-003). The Core S3 draws the UI and runs the small local tools. Personas and specialist screens are out (D-005).
+
+## Phase 1 — Boot splash `[x]`
+
+Animated splash only. No menu, no Wi-Fi, no model, no SD card required (D-004, D-008).
+
+- [x] Roadmap and decisions
+- [x] PlatformIO project on espressif32 8.0.0, M5Unified 0.3.0, M5GFX 0.3.0
+- [x] White/grey Akita mark from the Arcane light portrait
+- [x] Neon splash: mark settles, two rings, name fades in, bar follows startup, then holds
+- [x] Confirm on a Core S3 panel
+
+Flash with `pio run -t upload`. The grey-white Akita should settle, **Tiny Arcane** should fade in, and the bar should fill and stay full. The Module LLM does not need to be awake.
+
+## Phase 2 — Idle stage `[ ]`
+
+Status strip, small Akita, one state cue for idle / listen / think / speak, three bottom touch zones. Still no model. Trimmed so the 320×240 panel stays responsive (D-002).
+
+## Phase 3 — Voice `[ ]`
+
+UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake, listen, a short reply, speak. One loaded model: `qwen3-0.6B-ax630c` unless a later decision changes the default (D-007).
+
+## Phase 4 — Handheld tools `[ ]`
+
+Clock, lists, reminders, short memory, weather when online (D-006). Large type, list screens, touch zones for back, home, and listen.
+
+## Phase 5 — Settings that fit `[ ]`
+
+Wi-Fi, voice, theme, location. Not a copy of the laptop settings pages.
+
+## Phase 6 — iPhone window `[ ]`
+
+The Core S3 serves its own page. The phone layout is separate: larger type, thumb reach, on-screen keyboard. Same colors and the same four states. Pairing does not involve the laptop (D-001, D-002).
+
+## Phase 7 — Model shelf `[ ]`
+
+Two or three Qwen packs on the module (D-007). The loaded model lives on the module eMMC. Spare packs can sit on the module TF card. One model loaded at a time (D-004).
+
+## Releases
+
+- v0.1.0 — Boot splash on the Core S3: white/grey Akita, name, and loading bar.
+
+## Changelog
+
+- 2026-11-22 — Phase 1 splash confirmed on the panel. Released as v0.1.0.
+- 2026-11-22 — Splash mark was drawn with RGB565 bytes reversed. Byte order corrected.
+- 2026-11-22 — Phase 1 splash firmware and this roadmap.
