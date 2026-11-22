@@ -1,6 +1,7 @@
 #include "voice.h"
 
 #include "log.h"
+#include "settings.h"
 
 #include <M5ModuleLLM.h>
 #include <M5Unified.h>
@@ -144,8 +145,9 @@ bool setupChain() {
   logLine("voice: audio ready");
 
   markBoot(VoiceBoot::Wake, "voice: setting up wake words");
+  // Same call as the firmware that heard these phrases. The module splits this
+  // list on newlines. A later JSON array with boost and threshold marks did not.
   m5_module_llm::ApiKwsSetupConfig_t kws;
-  // The module wants uppercase English. One phrase per line.
   kws.kws = "MINI ARCANE\nHEY MINI\nHI MINI\nHEY ARCANE\nHI ARCANE";
   g_kws = g_module.kws.setup(kws, "kws_setup", "en_US");
   if (g_kws.isEmpty()) {
@@ -249,7 +251,7 @@ void handle(const m5_module_llm::ResponseMsg_t& msg) {
   const bool wake = sameUnit(msg.work_id, g_kws) || msg.object.startsWith("kws");
   const bool speech = isSpeech(msg.work_id, msg.object);
   const bool model = isModel(msg.work_id, msg.object);
-  if (logged < 16 && (wake || speech || model)) {
+  if (logged < 24) {
     logf("voice: msg %s %s\n", msg.work_id.c_str(), msg.object.c_str());
     logged++;
   }
@@ -273,6 +275,7 @@ void voiceTask(void*) {
   const int txd = M5.getPin(m5::pin_name_t::port_c_txd);
   logf("voice: uart rx %d tx %d\n", rxd, txd);
   Serial2.begin(115200, SERIAL_8N1, rxd, txd);
+  settingsUartReady();
   g_module.begin(&Serial2);
 
   markBoot(VoiceBoot::Wait, "voice: waiting for the module");
@@ -289,7 +292,9 @@ void voiceTask(void*) {
     return;
   }
   finishBoot(true);
+  logLine("voice: hear loop");
 
+  uint32_t nextBeat = millis() + 20000;
   for (;;) {
     g_module.update();
     for (auto& msg : g_module.msg.responseMsgList) handle(msg);
@@ -297,6 +302,11 @@ void voiceTask(void*) {
     if (g_speakUntil && static_cast<int32_t>(millis() - g_speakUntil) >= 0) {
       g_speakUntil = 0;
       setPhase(CenterPhase::Rest);
+    }
+    if (g_phase.load() == static_cast<uint8_t>(CenterPhase::Rest) &&
+        static_cast<int32_t>(millis() - nextBeat) >= 0) {
+      logLine("voice: still waiting for a wake word");
+      nextBeat = millis() + 20000;
     }
     delay(10);
   }

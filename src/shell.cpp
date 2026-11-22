@@ -1,0 +1,429 @@
+#include "shell.h"
+
+#include <M5Unified.h>
+
+#include <cmath>
+#include <cstdio>
+
+#include "chrome.h"
+#include "log.h"
+#include "settings.h"
+#include "theme.h"
+
+namespace {
+
+enum class Place : uint8_t { Rings, Apps, Settings };
+enum class Axis : uint8_t { None, Horizontal, Vertical };
+
+constexpr int kChrome = 30;
+constexpr int kRail = 58;
+constexpr int kBack = 36;
+constexpr int kIcon = 56;
+constexpr int kRow = 42;
+constexpr int kTabs = 4;
+
+M5Canvas canvas(&M5.Display);
+Stage stage;
+Place place = Place::Rings;
+bool ready = false;
+int width = 320;
+int height = 240;
+CenterPhase heldPhase = CenterPhase::Rest;
+
+float page = 0.f;
+float pageTarget = 0.f;
+float tabPos = 0.f;
+float tabTarget = 0.f;
+float railScroll = 0.f;
+float railTarget = 0.f;
+float detailScroll[kTabs] = {};
+float detailTarget[kTabs] = {};
+float panelX = 0.f;
+float panelTarget = 0.f;
+
+bool tracking = false;
+Axis axis = Axis::None;
+int originX = 0;
+int originY = 0;
+float grabPage = 0.f;
+float grabTab = 0.f;
+float grabRail = 0.f;
+float grabDetail = 0.f;
+
+float clampf(float value, float low, float high) {
+  if (value < low) return low;
+  if (value > high) return high;
+  return value;
+}
+
+float approach(float value, float target) {
+  const float next = value + (target - value) * 0.38f;
+  if (fabsf(next - target) < 0.004f) return target;
+  return next;
+}
+
+int detailW() { return width - kRail; }
+int detailH() { return height - kChrome; }
+int railView() { return height - kChrome - kBack; }
+
+int rowCount(int index) {
+  if (index == 0) return 3;
+  if (index == 1) return 5;
+  return 2;
+}
+
+float scrollMax(int pixels, int view) {
+  const int extra = pixels - view;
+  return extra > 0 ? (float)extra : 0.f;
+}
+
+float railMax() { return scrollMax(kTabs * kIcon, railView()); }
+float detailMax(int index) { return scrollMax(rowCount(index) * kRow + 16, detailH()); }
+
+void settleScrolls() {
+  railTarget = clampf(railTarget, 0.f, railMax());
+  for (int i = 0; i < kTabs; ++i) detailTarget[i] = clampf(detailTarget[i], 0.f, detailMax(i));
+}
+
+void drawGlyph(int index, int cx, int cy, uint16_t color) {
+  if (index == 0) {
+    canvas.fillCircle(cx, cy, 5, color);
+    canvas.drawCircle(cx, cy, 9, color);
+  } else if (index == 1) {
+    canvas.fillRoundRect(cx - 8, cy + 2, 4, 8, 1, color);
+    canvas.fillRoundRect(cx - 2, cy - 6, 4, 16, 1, color);
+    canvas.fillRoundRect(cx + 4, cy - 2, 4, 12, 1, color);
+  } else if (index == 2) {
+    canvas.drawRoundRect(cx - 8, cy - 8, 16, 16, 4, color);
+    canvas.fillCircle(cx, cy, 3, color);
+  } else {
+    canvas.drawRoundRect(cx - 9, cy - 6, 12, 12, 2, color);
+    canvas.drawRoundRect(cx - 3, cy - 2, 12, 12, 2, color);
+  }
+}
+
+void paintAppIcon(int x, int y) {
+  canvas.fillRoundRect(x, y, 52, 52, 14, uiElevated());
+  canvas.drawRoundRect(x, y, 52, 52, 14, uiLine());
+  drawGlyph(2, x + 26, y + 26, uiAccent());
+}
+
+void drawApps() {
+  canvas.fillScreen(uiBg());
+  chromeDraw(canvas, heldPhase, width);
+  const int cellW = width / 3;
+  const int iconX = cellW / 2 - 26;
+  const int iconY = kChrome + 18;
+  paintAppIcon(iconX, iconY);
+  canvas.setFont(&fonts::FreeSansBold9pt7b);
+  canvas.setTextDatum(middle_center);
+  canvas.setTextColor(uiFg(), uiBg());
+  canvas.drawString("Settings", cellW / 2, iconY + 52 + 14);
+}
+
+void presentHome() {
+  const int ox = (int)(-page * (float)width);
+  if (ox > -width) {
+    stage.render();
+    stage.present(ox, 0);
+  }
+  if (ox < 0) {
+    drawApps();
+    canvas.pushSprite(ox + width, 0);
+  }
+}
+
+void drawDetail(int index, int x0, int scroll) {
+  const char* name = "";
+  const char* value = "";
+  bool accent = false;
+  const int rows = rowCount(index);
+  const int cardX = x0 + 8;
+  const int cardW = detailW() - 16;
+  const int cardY = kChrome + 8 - scroll;
+  canvas.fillRoundRect(cardX, cardY, cardW, rows * kRow, 14, uiElevated());
+  canvas.drawRoundRect(cardX, cardY, cardW, rows * kRow, 14, uiLine());
+
+  for (int row = 0; row < rows; ++row) {
+    const int y = cardY + row * kRow + kRow / 2;
+    accent = false;
+    if (index == 0) {
+      if (row == 0) {
+        name = "Brightness";
+        static char bright[8];
+        snprintf(bright, sizeof(bright), "%d", settingsBrightness());
+        value = bright;
+        accent = true;
+      } else if (row == 1) {
+        name = "Appearance";
+        value = uiLight() ? "Light" : "Dark";
+        accent = true;
+      } else {
+        name = "Center";
+        value = settingsRings() ? "Rings" : "Akita";
+        accent = true;
+      }
+    } else if (index == 1) {
+      const SpeechVoice chosen = settingsVoice();
+      if (row == 4) {
+        name = "Volume";
+        static char volume[8];
+        snprintf(volume, sizeof(volume), "%d", settingsVolume());
+        value = volume;
+        accent = true;
+      } else {
+        name = settingsVoiceName(static_cast<SpeechVoice>(row));
+        value = chosen == static_cast<SpeechVoice>(row) ? "On" : "";
+        accent = chosen == static_cast<SpeechVoice>(row);
+      }
+    } else if (index == 2) {
+      if (row == 0) {
+        name = "Speed";
+        static char cpu[8];
+        snprintf(cpu, sizeof(cpu), "%d", settingsCpuMhz());
+        value = cpu;
+        accent = true;
+      } else {
+        name = "Stealth";
+        value = settingsStealth() ? "On" : "Off";
+        accent = settingsStealth();
+      }
+    } else {
+      const SpeechModel chosen = settingsModel();
+      name = settingsModelName(static_cast<SpeechModel>(row));
+      value = chosen == static_cast<SpeechModel>(row) ? "On" : "";
+      accent = chosen == static_cast<SpeechModel>(row);
+    }
+
+    if (row > 0) {
+      canvas.drawFastHLine(cardX + 12, cardY + row * kRow, cardW - 24, uiLine());
+    }
+    canvas.setFont(&fonts::FreeSansBold9pt7b);
+    canvas.setTextDatum(middle_left);
+    canvas.setTextColor(uiFg(), uiElevated());
+    canvas.drawString(name, cardX + 12, y);
+    canvas.setTextDatum(middle_right);
+    canvas.setTextColor(accent ? uiAccent() : uiGrey(), uiElevated());
+    canvas.drawString(value, cardX + cardW - 12, y);
+  }
+}
+
+void drawRail() {
+  canvas.setClipRect(0, kChrome, kRail, railView());
+  canvas.fillRect(0, kChrome, kRail, railView(), uiBg());
+  const int selected = (int)(tabPos + 0.5f);
+  for (int i = 0; i < kTabs; ++i) {
+    const int y = kChrome + i * kIcon - (int)railScroll;
+    if (y > height || y + kIcon < kChrome) continue;
+    const int cx = kRail / 2;
+    const int cy = y + kIcon / 2;
+    const bool on = i == selected;
+    if (on) canvas.fillRoundRect(8, cy - 18, kRail - 16, 36, 12, uiAccent());
+    drawGlyph(i, cx, cy, on ? uiOnAccent() : uiAccent());
+  }
+  canvas.clearClipRect();
+  canvas.fillRect(0, height - kBack, kRail, kBack, uiBg());
+  canvas.fillRoundRect(8, height - kBack + 4, kRail - 16, kBack - 8, 8, uiElevated());
+  canvas.setFont(&fonts::FreeSansBold9pt7b);
+  canvas.setTextDatum(middle_center);
+  canvas.setTextColor(uiAccent(), uiElevated());
+  canvas.drawString("<", kRail / 2, height - kBack / 2);
+  canvas.drawFastVLine(kRail - 1, kChrome, height - kChrome, uiLine());
+}
+
+void drawSettings() {
+  canvas.fillScreen(uiBg());
+  chromeDraw(canvas, heldPhase, width);
+  drawRail();
+  canvas.setClipRect(kRail, kChrome, detailW(), detailH());
+  const int base = (int)floorf(tabPos);
+  for (int i = base; i <= base + 1; ++i) {
+    if (i < 0 || i >= kTabs) continue;
+    const int x0 = kRail + (int)((i - tabPos) * detailW());
+    drawDetail(i, x0, (int)detailScroll[i]);
+  }
+  canvas.clearClipRect();
+}
+
+void activateRow(int index, int row, int localX) {
+  const bool adjust = localX > detailW() - 110;
+  const bool plus = localX > detailW() - 56;
+  if (index == 0) {
+    if (row == 0 && adjust) settingsSetBrightness(settingsBrightness() + (plus ? 20 : -20));
+    else if (row == 1) settingsSetTheme(uiLight() ? Theme::Dark : Theme::Light);
+    else if (row == 2) settingsSetRings(!settingsRings());
+  } else if (index == 1) {
+    if (row == 4 && adjust) settingsSetVolume(settingsVolume() + (plus ? 10 : -10));
+    else if (row >= 0 && row <= 3) settingsSetVoice(static_cast<SpeechVoice>(row));
+  } else if (index == 2) {
+    if (row == 0) settingsSetCpuMhz(settingsCpuMhz() >= 200 ? 160 : 240);
+    else if (row == 1) settingsSetStealth(!settingsStealth());
+  } else if (row == 0) {
+    settingsSetModel(SpeechModel::Qwen3);
+  } else if (row == 1) {
+    settingsSetModel(SpeechModel::Qwen25);
+  }
+}
+
+void tapAt(int x, int y) {
+  if (place == Place::Settings) {
+    if (x < kRail && y >= height - kBack) {
+      panelTarget = (float)width;
+      logLine("shell: apps");
+      return;
+    }
+    if (x < kRail && y >= kChrome && y < height - kBack) {
+      const int index = (int)((y - kChrome + railScroll) / kIcon);
+      if (index >= 0 && index < kTabs) tabTarget = (float)index;
+      return;
+    }
+    if (x >= kRail && y >= kChrome) {
+      const int index = (int)(tabPos + 0.5f);
+      if (index < 0 || index >= kTabs) return;
+      const int localY = y - kChrome + (int)detailScroll[index];
+      const int row = (localY - 8) / kRow;
+      if (row >= 0 && row < rowCount(index)) activateRow(index, row, x - kRail);
+    }
+    return;
+  }
+  if (page < 0.5f) return;
+  const int cellW = width / 3;
+  const int iconX = cellW / 2 - 26;
+  const int iconY = kChrome + 18;
+  if (x >= iconX && x < iconX + 52 && y >= iconY && y < iconY + 78) {
+    place = Place::Settings;
+    panelX = (float)width;
+    panelTarget = 0.f;
+    tabPos = tabTarget;
+    logLine("shell: settings");
+  }
+}
+
+void onPress(int x, int y) {
+  tracking = true;
+  axis = Axis::None;
+  originX = x;
+  originY = y;
+  grabPage = page;
+  grabTab = tabPos;
+  grabRail = railScroll;
+  grabDetail = detailScroll[(int)clampf(floorf(tabPos + 0.5f), 0.f, (float)(kTabs - 1))];
+}
+
+void onMove(int x, int y) {
+  const int dx = x - originX;
+  const int dy = y - originY;
+  if (axis == Axis::None && (abs(dx) > 6 || abs(dy) > 6)) {
+    axis = abs(dx) > abs(dy) ? Axis::Horizontal : Axis::Vertical;
+  }
+  if (axis == Axis::None) return;
+  if (place != Place::Settings) {
+    if (axis == Axis::Horizontal) page = clampf(grabPage - dx / (float)width, 0.f, 1.f);
+    return;
+  }
+  if (axis == Axis::Horizontal) {
+    tabPos = clampf(grabTab - dx / (float)detailW(), 0.f, (float)(kTabs - 1));
+    return;
+  }
+  if (originX < kRail) {
+    railScroll = clampf(grabRail - dy, 0.f, railMax());
+    railTarget = railScroll;
+  } else {
+    const int index = (int)clampf(floorf(grabTab + 0.5f), 0.f, (float)(kTabs - 1));
+    detailScroll[index] = clampf(grabDetail - dy, 0.f, detailMax(index));
+    detailTarget[index] = detailScroll[index];
+  }
+}
+
+void onRelease(int x, int y) {
+  const int dx = x - originX;
+  const int dy = y - originY;
+  tracking = false;
+  if (abs(dx) < 8 && abs(dy) < 8) {
+    tapAt(x, y);
+    return;
+  }
+  if (place != Place::Settings && axis == Axis::Horizontal) {
+    if (dx <= -28) pageTarget = 1.f;
+    else if (dx >= 28) pageTarget = 0.f;
+    else pageTarget = page >= 0.5f ? 1.f : 0.f;
+    return;
+  }
+  if (place == Place::Settings && axis == Axis::Horizontal) {
+    if (dx <= -28) tabTarget = clampf(floorf(grabTab) + 1.f, 0.f, (float)(kTabs - 1));
+    else if (dx >= 28) tabTarget = clampf(ceilf(grabTab) - 1.f, 0.f, (float)(kTabs - 1));
+    else tabTarget = clampf(floorf(tabPos + 0.5f), 0.f, (float)(kTabs - 1));
+  }
+}
+
+void animate() {
+  if (!tracking || axis != Axis::Horizontal) {
+    page = approach(page, pageTarget);
+    tabPos = approach(tabPos, tabTarget);
+  }
+  if (!tracking || axis != Axis::Vertical) {
+    railScroll = approach(railScroll, railTarget);
+    for (int i = 0; i < kTabs; ++i) detailScroll[i] = approach(detailScroll[i], detailTarget[i]);
+  }
+  panelX = approach(panelX, panelTarget);
+  if (place == Place::Settings && panelTarget >= width && panelX >= width - 0.5f) {
+    place = Place::Apps;
+    panelX = 0.f;
+    panelTarget = 0.f;
+  }
+  if (page < 0.02f && pageTarget == 0.f && place == Place::Rings) {
+    // stay
+  } else if (page > 0.98f && pageTarget == 1.f && place != Place::Settings) {
+    place = Place::Apps;
+  } else if (page < 0.02f && pageTarget == 0.f && place == Place::Apps) {
+    place = Place::Rings;
+  }
+}
+
+bool homeMoving() {
+  return fabsf(page - pageTarget) > 0.004f || (tracking && place != Place::Settings);
+}
+
+}  // namespace
+
+void shellBegin() {
+  width = M5.Display.width();
+  height = M5.Display.height();
+  stage.begin();
+  canvas.setPsram(true);
+  canvas.setColorDepth(16);
+  ready = canvas.createSprite(width, height);
+  if (!ready) logLine("shell: sprite alloc failed");
+  place = Place::Rings;
+  settleScrolls();
+}
+
+void shellTick(CenterPhase phase) {
+  heldPhase = phase;
+  stage.setPhase(phase);
+  const auto touch = M5.Touch.getDetail();
+  if (touch.wasPressed()) onPress(touch.x, touch.y);
+  else if (tracking && touch.isPressed()) onMove(touch.x, touch.y);
+  else if (tracking && touch.wasReleased()) onRelease(touch.x, touch.y);
+  settleScrolls();
+  animate();
+
+  const uint32_t start = millis();
+  const bool settingsVisible = place == Place::Settings;
+  if (!settingsVisible && !homeMoving() && pageTarget == 0.f) {
+    stage.tick();
+    return;
+  }
+
+  if (!ready) {
+    delay(40);
+    return;
+  }
+  if (panelX > 0.5f || !settingsVisible) presentHome();
+  if (settingsVisible) {
+    drawSettings();
+    canvas.pushSprite((int)panelX, 0);
+  }
+  const uint32_t spent = millis() - start;
+  if (spent < 33) delay(33 - spent);
+}

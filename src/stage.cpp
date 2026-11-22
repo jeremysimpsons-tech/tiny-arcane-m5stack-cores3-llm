@@ -3,9 +3,11 @@
 #include <M5Unified.h>
 
 #include <cmath>
-#include <cstdio>
 
 #include "akita_mark.h"
+#include "chrome.h"
+#include "settings.h"
+#include "theme.h"
 
 namespace {
 
@@ -87,13 +89,6 @@ float scaleFor(CenterPhase phase) {
   return 1.05f;
 }
 
-const char* statusText(CenterPhase phase) {
-  if (phase == CenterPhase::Listen) return "Listening...";
-  if (phase == CenterPhase::Think) return "Thinking...";
-  if (phase == CenterPhase::Speak) return "Speaking...";
-  return "";
-}
-
 }  // namespace
 
 void Stage::begin() {
@@ -103,20 +98,22 @@ void Stage::begin() {
   canvas.setColorDepth(16);
   _ready = canvas.createSprite(_w, _h);
   if (!_ready) {
-    M5.Display.fillScreen(kBg);
-    M5.Display.setTextColor(kFg, kBg);
+    M5.Display.fillScreen(uiBg());
+    M5.Display.setTextColor(uiFg(), uiBg());
     M5.Display.setTextDatum(middle_center);
     M5.Display.drawString("Rings", _w / 2, _h / 2);
     return;
   }
-  canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_center);
-  _batteryAt = 0;
 }
 
 void Stage::setPhase(CenterPhase phase) { _phase = phase; }
 
 void Stage::drawArcane(int cx, int cy, int diameter, CenterPhase phase) {
+  if (uiLight()) {
+    const int plate = (int)(diameter * 0.34f);
+    canvas.fillCircle(cx, cy, plate, uiInk());
+  }
   const float fit = (diameter * 0.62f) / (float)kAkitaH * scaleFor(phase);
   canvas.setSwapBytes(true);
   canvas.pushImageRotateZoomWithAA((float)cx, (float)cy, kAkitaW * 0.5f, kAkitaH * 0.5f, 0.f, fit, fit,
@@ -165,14 +162,9 @@ void Stage::drawRings(int cx, int cy, int diameter, CenterPhase phase, uint32_t 
 }
 
 void Stage::draw(uint32_t now) {
-  if (now - _batteryAt > 2000) {
-    _battery = (int)M5.Power.getBatteryLevel();
-    _charging = M5.Power.isCharging();
-    _batteryAt = now;
-  }
-
   const CenterPhase phase = _phase;
-  canvas.fillScreen(kBg);
+  canvas.fillScreen(uiBg());
+  _look = settingsRings() ? CenterLook::Rings : CenterLook::Arcane;
 
   const int top = 30;
   const int cx = _w / 2;
@@ -186,23 +178,7 @@ void Stage::draw(uint32_t now) {
     drawRings(cx, cy, diameter, phase, now);
   }
 
-  canvas.setFont(&fonts::FreeSansBold9pt7b);
-  canvas.setTextDatum(middle_left);
-  canvas.setTextColor(kFg, kBg);
-  const char* status = statusText(phase);
-  if (status[0] != '\0') canvas.drawString(status, 8, 16);
-  canvas.setTextColor(kGrey, kBg);
-
-  char battery[16];
-  if (_battery < 0) {
-    snprintf(battery, sizeof(battery), "--");
-  } else if (_charging) {
-    snprintf(battery, sizeof(battery), "%d%% +", _battery);
-  } else {
-    snprintf(battery, sizeof(battery), "%d%%", _battery);
-  }
-  canvas.setTextDatum(middle_right);
-  canvas.drawString(battery, _w - 8, 15);
+  chromeDraw(canvas, phase, _w);
   canvas.setTextDatum(middle_center);
 }
 
@@ -211,10 +187,18 @@ void Stage::tick() {
     delay(40);
     return;
   }
-
   const uint32_t start = millis();
-  draw(start);
-  canvas.pushSprite(0, 0);
+  render();
+  present(0, 0);
   const uint32_t spent = millis() - start;
   if (spent < kFrameMs) delay(kFrameMs - spent);
+}
+
+void Stage::render() {
+  if (!_ready) return;
+  draw(millis());
+}
+
+void Stage::present(int x, int y) {
+  if (_ready) canvas.pushSprite(x, y);
 }

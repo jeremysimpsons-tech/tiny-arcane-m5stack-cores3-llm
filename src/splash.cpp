@@ -3,6 +3,7 @@
 #include <M5Unified.h>
 
 #include "log.h"
+#include "theme.h"
 #include "voice.h"
 
 #include <cmath>
@@ -20,11 +21,6 @@ constexpr uint32_t kStepAt[4] = {0, 420, 840, 1260};
 constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
   return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
-
-constexpr uint16_t kBg = rgb565(5, 5, 5);
-constexpr uint16_t kFg = rgb565(0xF2, 0xEF, 0xE8);
-constexpr uint16_t kGrey = rgb565(0x9A, 0x96, 0x8C);
-constexpr uint16_t kTrack = rgb565(0x2C, 0x2A, 0x26);
 
 float clamp01(float t) {
   if (t < 0.f) return 0.f;
@@ -78,9 +74,9 @@ void Splash::begin() {
   canvas.setColorDepth(16);
   _ready = canvas.createSprite(_w, _h);
   if (!_ready) {
-    M5.Display.fillScreen(kBg);
+    M5.Display.fillScreen(uiBg());
     M5.Display.setFont(&fonts::FreeSansBold12pt7b);
-    M5.Display.setTextColor(kFg, kBg);
+    M5.Display.setTextColor(uiFg(), uiBg());
     M5.Display.setTextDatum(middle_center);
     M5.Display.drawString("Tiny Arcane", _w / 2, _h / 2);
     logLine("splash: sprite alloc failed");
@@ -175,9 +171,10 @@ void Splash::draw(uint32_t elapsed) {
   const int barY = _h - 20;
   const int barH = 4;
 
-  canvas.fillScreen(kBg);
-  neonRing(cx, cy, (int)((halfH + 6.f) * scale + pulse * 3.f), kFg);
-  neonRing(cx, cy, (int)((halfH + 16.f) * scale + (1.f - pulse) * 3.f), kGrey);
+  canvas.fillScreen(uiBg());
+  if (uiLight()) canvas.fillCircle(cx, cy, (int)(halfH * scale) + 8, uiInk());
+  neonRing(cx, cy, (int)((halfH + 6.f) * scale + pulse * 3.f), uiFg());
+  neonRing(cx, cy, (int)((halfH + 16.f) * scale + (1.f - pulse) * 3.f), uiGrey());
 
   // The mark is native RGB565. With swap off, this blit reads those words
   // backwards, which turns grey into the green/magenta mess on the panel.
@@ -188,24 +185,24 @@ void Splash::draw(uint32_t elapsed) {
   canvas.setSwapBytes(false);
 
   if (nameT > 0.02f) {
-    drawTracked("Tiny Arcane", cx, nameY, lerp565(kBg, kFg, nameT));
+    drawTracked("Tiny Arcane", cx, nameY, lerp565(uiBg(), uiFg(), nameT));
   }
   if (boot.settled) {
     canvas.setFont(&fonts::FreeSansBold9pt7b);
-    canvas.setTextColor(kGrey);
+    canvas.setTextColor(uiGrey());
     canvas.setTextDatum(middle_center);
     canvas.drawString(boot.ok ? "Tap" : "Voice failed", cx, barY - 16);
     canvas.setTextDatum(top_left);
     canvas.setFont(&fonts::FreeSansBold12pt7b);
   }
 
-  canvas.fillRoundRect(barX, barY, barW, barH, 2, kTrack);
+  canvas.fillRoundRect(barX, barY, barW, barH, 2, uiTrack());
   const int fillW = (int)(barW * bar);
   if (fillW > 0) {
-    canvas.fillRoundRect(barX, barY, fillW, barH, 2, kFg);
+    canvas.fillRoundRect(barX, barY, fillW, barH, 2, uiFg());
   }
   canvas.setFont(&fonts::FreeSansBold9pt7b);
-  canvas.setTextColor(boot.settled && boot.ok ? kFg : kGrey);
+  canvas.setTextColor(boot.settled && boot.ok ? uiFg() : uiGrey());
   canvas.setTextDatum(middle_right);
   canvas.drawString(pctText, _w - 8, barY + barH / 2);
   canvas.setTextDatum(top_left);

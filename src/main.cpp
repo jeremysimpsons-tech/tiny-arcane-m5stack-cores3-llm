@@ -2,14 +2,14 @@
 #include <esp_system.h>
 
 #include "log.h"
+#include "settings.h"
+#include "shell.h"
 #include "splash.h"
-#include "stage.h"
 #include "voice.h"
 
 Splash g_splash;
-Stage g_stage;
 
-enum class Screen : uint8_t { Splash, Hold, Home };
+enum class Screen : uint8_t { Splash, Hold, Shell };
 
 Screen g_screen = Screen::Splash;
 
@@ -105,6 +105,7 @@ void setup() {
   M5.Display.setBrightness(200);
   M5.Speaker.setVolume(0);
   Serial.begin(115200);
+  settingsBegin();
   // Speaker init can change the 5 V rail. Put the module rail back.
   applyPowerSource(true);
   holdRails(true);
@@ -130,13 +131,12 @@ void loop() {
     const bool tapped = M5.Touch.getCount() > 0 && M5.Touch.getDetail().wasPressed();
     if (tapped || M5.BtnA.wasPressed()) {
       g_splash.release();
-      g_stage.begin();
-      g_screen = Screen::Home;
+      shellBegin();
+      g_screen = Screen::Shell;
     } else {
       delay(16);
     }
     return;
   }
-  g_stage.setPhase(voicePhase());
-  g_stage.tick();
+  shellTick(voicePhase());
 }

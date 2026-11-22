@@ -112,4 +112,20 @@ The same debug lines stay in the monitor. Each one now starts with a date and ti
 
 Kokoro is not a speech pack for this AX630C module. That voice is built for the larger AX650. Speech output uses the American MeloTTS pack `melotts-en-us`. If that pack will not start, it tries `melotts-en-default`. The older fast single-speaker voice is no longer used.
 
-HELLO is replaced by five phrases: Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. The module receives them in uppercase, one phrase per line. The trigger level stays at the module default.
+HELLO is replaced by five phrases: Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. They are sent as one newline-separated list through the module library, which is the setup that heard them. A later JSON array with boost and threshold marks did not.
+
+## D-018 — Home pages and settings (2026-11-22)
+
+The rings stay the first home page. A finger moving across the screen carries the next page with it, and the page finishes the move when the finger lifts. Each later page holds up to six icons. The top strip stays on every page after the splash. Tapping Settings opens it. Back returns to the icons. A sideways move inside Settings carries the next tab with the finger. The icon rail and the detail page scroll with the finger too.
+
+Settings has four tabs: Display, Voice, System, and Models. A change is written to the Core S3's own flash immediately, and it is still there after a reboot. Brightness, dark or light, and Rings or Akita apply at once, including on the next boot. CPU speed and Stealth apply when they are changed on the settings screen. Boot leaves the CPU clock and the radios as the chip started them, because changing the clock before the module UART is up stopped the wake phrases. Stealth turns the Core S3 radios off. The wire to the module stays on. Dark colors follow Jason's editor palette from the laptop Arcane UI. Light colors follow the paper palette. The ring colors stay cyan, violet, and rose.
+
+Voice choice, speaker volume, and the model pick are saved in this step. The module still speaks with the voice and model it started with until the next step applies them.
+
+## D-019 — Thoughts stay off the speaker (2026-11-22)
+
+Tiny Arcane does not speak its thinking. The laptop Arcane is the same, including while Jason is the specialist: thoughts are not said aloud. On this device the thinking block will be kept and shown on its own screen later. Changing screen does not stop the voice. Settings can be open while a turn is still going.
+
+## D-020 — Vision stays a separate mode (2026-11-22)
+
+The voice chain keeps two text models, one loaded at a time: `qwen3-0.6B` and the factory `qwen2.5-0.5B`. A vision-language model can answer text as well as a picture. The one M5 ships for this module's camera demo is InternVL 2.5 1B, through the vision unit, not the voice model. StackChan takes a Core S3 photo, sends that frame to a vision model, and speaks the description. That is a separate load from the always-on voice chain. There is no mixture-of-experts pack here that does pictures and conversation at the same time. Camera questions come later, as their own mode: unload the voice model, answer from the camera, then load the voice model again.

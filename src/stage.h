@@ -13,6 +13,8 @@ class Stage {
  public:
   void begin();
   void tick();
+  void render();
+  void present(int x, int y);
   void setPhase(CenterPhase phase);
 
  private:
@@ -25,7 +27,4 @@ class Stage {
   CenterLook _look = CenterLook::Rings;
   int _w = 320;
   int _h = 240;
-  int _battery = -1;
-  bool _charging = false;
-  uint32_t _batteryAt = 0;
 };

@@ -41,20 +41,27 @@ UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake phrases
 
 Clock, lists, reminders, short memory, weather when online (D-006). Large type, list screens, touch zones for back, home, and listen.
 
-## Phase 5 — Settings that fit `[ ]`
+## Phase 5 — Settings and home pages `[~]`
 
-Wi-Fi, voice, theme, location. Not a copy of the laptop settings pages.
+Rings stay page one. Swipe to an icon page, six apps at most, Settings first (D-018). The top strip stays put, and voice keeps running on every screen (D-019). Settings tabs are Display, Voice, System, and Models. What the Core S3 can apply itself is saved in its own flash. The phone page is the typing path; an on-screen keyboard waits until a field needs typing and no phone is paired.
+
+- [~] Swipe between the rings and the icon page, and open Settings
+- [~] Brightness, appearance, center look, CPU speed, and Stealth apply immediately
+- [ ] Voice, volume, and the model pick change what the module is running
+- [ ] Phone page for typing
+- [ ] Spoken replies skip the thinking block, and the thoughts stay available on a screen
 
 ## Phase 6 — iPhone window `[ ]`
 
-The Core S3 serves its own page. The phone layout is separate: larger type, thumb reach, on-screen keyboard. Same colors and the same four states. Pairing does not involve the laptop (D-001, D-002).
+The Core S3 serves its own page. The phone layout is separate: larger type, thumb reach, on-screen keyboard. Same colors and the same four states. Pairing does not involve the laptop (D-001, D-002). This page is pulled forward with the settings work (D-018).
 
 ## Phase 7 — Model shelf `[ ]`
 
-Two or three Qwen packs on the module (D-007). The loaded model lives on the module eMMC. Spare packs can sit on the module TF card. One model loaded at a time (D-004).
+Two text models for the voice chain, one loaded at a time (D-020). Spare packs can sit on the module TF card. A camera question uses a vision model in its own mode later, then the voice model loads again.
 
 ## Releases
 
+- v0.5.0 — Home pages follow the finger into Settings. Display, look, and system choices stay in the Core S3 flash. Wake phrases are heard again.
 - v0.4.0 — Splash reads 100% when voice is ready. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. Speech is American MeloTTS. The module startup chime is off.
 - v0.3.1 — StackFlow is updated on the module and qwen3-0.6B is installed.
 - v0.3.0 — Say HELLO. The module answers on its speaker, and the strip follows Listening, Thinking, and Speaking.
@@ -64,6 +71,8 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Changelog
 
+- 2026-11-22 — Wake setup is back to the newline phrase list that heard Mini Arcane and Hey Mini. Boot no longer changes the CPU clock before the module UART is up (D-017). Released as v0.5.0.
+- 2026-11-22 — Home pages and Settings tabs follow the finger. Settings is an icon rail plus a detail page, in Jason's editor colors. Every control is saved in the Core S3 flash (D-018).
 - 2026-11-22 — Splash percent sits beside the bar and reads 100% when setup finishes. Monitor lines keep their debug text and gain a date and time. Speech is American MeloTTS. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. The module startup chime is off (D-017). Released as v0.4.0.
 - 2026-11-22 — Splash stays up until the module is ready to hear a wake phrase, and each setup step is logged (D-016).
 - 2026-11-22 — Wake word ignores a door closing, and the strip shows Listening, Thinking, and Speaking during a turn (D-015).
