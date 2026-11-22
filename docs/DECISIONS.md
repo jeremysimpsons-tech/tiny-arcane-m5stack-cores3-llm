@@ -120,7 +120,7 @@ The rings stay the first home page. A finger moving across the screen carries th
 
 Settings has four tabs: Display, Voice, System, and Models. A change is written to the Core S3's own flash immediately, and it is still there after a reboot. Brightness, dark or light, and Rings or Akita apply at once, including on the next boot. CPU speed and Stealth apply when they are changed on the settings screen. Boot leaves the CPU clock and the radios as the chip started them, because changing the clock before the module UART is up stopped the wake phrases. Stealth turns the Core S3 radios off. The wire to the module stays on. Dark colors follow Jason's editor palette from the laptop Arcane UI. Light colors follow the paper palette. The ring colors stay cyan, violet, and rose.
 
-Voice choice, speaker volume, and the model pick are saved in this step. The module still speaks with the voice and model it started with until the next step applies them.
+Voice choice, speaker volume, and the model pick are saved here. Applying them on the module is D-022.
 
 ## D-019 — Thoughts stay off the speaker (2026-11-22)
 
@@ -132,4 +132,34 @@ The voice chain keeps two text models, one loaded at a time: `qwen3-0.6B` and th
 
 ## D-021 — Stop ends the current turn (2026-11-22)
 
-While Listening, Thinking, or Speaking, a square sits just to the right of that word. It is on every screen after the splash. A tap ends the turn and returns to idle. The next wake phrase still works. The tap tells the module to drop the playback queue and to pause, then resume, speech recognition, the model, and speech output. The microphone stays on.
+While Listening, Thinking, or Speaking, a square sits just to the right of that word. It is on every screen after the splash. A tap ends the turn and returns to idle. The next wake phrase still works. The tap tells the module to drop the playback queue and to pause speech recognition. The next wake opens recognition again. On this module the model accepts pause, and the speech voice has no pause or resume action, so Stop does not call those missing actions.
+
+## D-022 — Voice, volume, and the answer (2026-11-22)
+
+The module no longer speaks the model's raw stream. Speech listens for text from the Core S3. The Core S3 keeps a `<think>` block and sends only the words after it. A reply with no thinking block is the answer. Markdown marks are left out so the speaker does not read them. The thinking text is kept for a later screen. The reply may run to 96 tokens so a short thought and one sentence both fit.
+
+Speaker volume on the slider is 0 to 100. This module's audio unit rejects a "work" command. The level is a playback setup, field `volume`, on a 0.0 to 1.0 scale, so 100 is full. The saved level is sent again at boot.
+
+A voice change is used on the next reply, not in the middle of the one already speaking. The pack loads while the device is idle, so the wake greeting does not wait on it. Plus and equals in an answer are spoken as words. Volume and brightness use a minus and a plus, and a load bar shows while a pack is changing (D-025). Test, under Volume, speaks "Hi. This is Tiny Arcane." in the selected voice immediately. The English speakers on this module are American `melotts-en-us`, British `melotts-en-br`, and Neutral `melotts-en-default`, which are female, plus Australian `melotts-en-au`, which is male. The old fast English voice is not installed. Indian is not installed. A pack that is not installed is logged, and a reply still uses the last voice that started. Test does not play that stand-in.
+
+The module's own wake sound is off. That file is a male "Hi". On wake, the selected voice says "Hi" instead. Listening for the question after that greeting is D-023. The question is then sent to the model with thinking turned off for that turn, and only the answer is spoken.
+
+The text model changes when the device is idle, so the next wake uses it. A change during a turn waits until that turn ends. The two packs are still `qwen3-0.6B-ax630c` and `qwen2.5-0.5B-prefill-20e`. The recognizer choice is D-024.
+
+## D-025 — Settings load bar and steppers (2026-11-22)
+
+Volume was a number on the right of the row. A tap on that number only raised it. Minus and plus are both drawn, and each one has its own tap. Brightness uses the same pair.
+
+A voice, Whisper size, or text model change loads on the module while the screen stays on Settings. A bar at the bottom of that screen fills until the pack is ready, then shows Ready. The module does not report a real percentage, so the bar advances over the usual load time and completes when the pack answers.
+
+## D-023 — Four seconds to ask (2026-11-22)
+
+After Hi, the strip stays on Listening for 4 seconds. That is how long the question has to start. If nothing is heard, the strip returns to idle and speech-to-text is paused, so a later noise is not answered. The next wake opens it again.
+
+Each update from the recognizer is the whole phrase so far. The firmware keeps the latest phrase and sends that. A phrase that is only hi, hey, hello, ah, oh, uh, um, or hmm is not sent to the model. If the 4 seconds are still open, listening continues. Once the question has started, a short pause ends it the way the module already does, about a second of silence. Whisper, which writes the phrase after the question ends, is D-024.
+
+## D-024 — Whisper recognizer (2026-11-22)
+
+The streaming recognizer turned a clear "what is 1+1" into "what's wonderst one". Settings, Models lists three Whisper sizes under the two text models. Whisper small is the default. Base and tiny are the lighter choices. A change is loaded when the device is idle, so the next wake uses it.
+
+Only the selected Whisper is loaded. Speech activity detection starts at the wake word, then tells the firmware that the question has started, so the 4 second silence limit does not cut it off while Whisper is still writing the phrase. A result that is only silence is not sent to the model. Listening stays open for another try. If that pack is missing, the firmware tries the other two, then the streaming recognizer. The wake phrases, the selected voice, and the 4 second wait stay as they are.

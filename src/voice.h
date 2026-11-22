@@ -23,5 +23,18 @@ struct VoiceBootInfo {
 
 void voiceStart();
 void voiceStop();
+// Speak a short sample of the voice chosen in Settings.
+void voicePreview();
 CenterPhase voicePhase();
 VoiceBootInfo voiceBoot();
+
+// A pack load started from Settings. The bar fills until the module finishes.
+enum class VoiceLoad : uint8_t { None = 0, Voice, Model, Hear };
+
+struct VoiceLoadInfo {
+  VoiceLoad kind;
+  uint32_t sinceMs;
+  bool ready;
+};
+
+VoiceLoadInfo voiceLoad();

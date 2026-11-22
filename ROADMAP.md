@@ -47,9 +47,10 @@ Rings stay page one. Swipe to an icon page, six apps at most, Settings first (D-
 
 - [~] Swipe between the rings and the icon page, and open Settings
 - [~] Brightness, appearance, center look, CPU speed, and Stealth apply immediately
-- [ ] Voice, volume, and the model pick change what the module is running
+- [x] Voice, volume, and the model pick change what the module is running
 - [ ] Phone page for typing
-- [ ] Spoken replies skip the thinking block, and the thoughts stay available on a screen
+- [x] Spoken replies skip the thinking block
+- [ ] The thoughts stay available on a screen
 
 ## Phase 6 — iPhone window `[ ]`
 
@@ -61,6 +62,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Releases
 
+- v0.6.0 — Settings chooses the English voice, the speaker level, and which Whisper and text model are loaded. The speaker says the answer only. Test plays the selected voice.
 - v0.5.2 — Wake phrases are Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane. A square beside the status stops the turn.
 - v0.5.1 — Opening Settings no longer flashes the home page while the panel slides in.
 - v0.5.0 — Home pages follow the finger into Settings. Display, look, and system choices stay in the Core S3 flash. Wake phrases are heard again.
@@ -73,6 +75,15 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Changelog
 
+- 2026-11-22 — Speaker volume uses the audio unit's playback setup. The old command was rejected, and a voice change that cannot unload keeps the voice that is still loaded (D-022). Released as v0.6.0.
+- 2026-11-22 — Volume and brightness have minus and plus. Settings shows a bar while a voice or model pack loads (D-025). Released as v0.6.0.
+- 2026-11-22 — A voice change loads while idle, so the wake greeting is not held for the pack. Plus and equals are spoken as words (D-022). Released as v0.6.0.
+- 2026-11-22 — Whisper no longer answers a silent clip. Speech detection starts at the wake word, and a blank result keeps Listening open (D-024). Released as v0.6.0.
+- 2026-11-22 — Settings, Models can select Whisper small, base, or tiny. Small is the default recognizer. The other sizes stay installed and load when idle (D-024). Released as v0.6.0.
+- 2026-11-22 — After Hi, Listening stays up for 4 seconds for the question. The phrase sent to the model is the latest recognizer text, not every update pasted together (D-023). Released as v0.6.0.
+- 2026-11-22 — Australian English is installed on the module. The old fast English voice, the one with the Chinese accent, is removed. Indian is not installed (D-022). Released as v0.6.0.
+- 2026-11-22 — The wake sound is the selected voice saying Hi, not the module's male prompt. A question that was only a thinking block no longer ends in silence. English voices are the three female speakers and Australian (D-022). Released as v0.6.0.
+- 2026-11-22 — Voice, volume, and the model pick are sent to the module. A voice change is used on the next reply. Test plays the selected voice. Spoken replies skip the thinking block (D-022). Released as v0.6.0.
 - 2026-11-22 — Opening Settings paints the home page and the settings panel in separate strips, so the home page no longer flashes through Settings while the panel slides in. Released as v0.5.1.
 - 2026-11-22 — Wake phrases use the assistant's name: Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane (D-017). Released as v0.5.2.
 - 2026-11-22 — A square beside Listening, Thinking, or Speaking stops that turn. The speaker goes quiet and the next wake phrase still works (D-021). Released as v0.5.2.

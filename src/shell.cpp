@@ -65,13 +65,30 @@ float approach(float value, float target) {
 }
 
 int detailW() { return width - kRail; }
+int loadReserve();
 int detailH() { return height - kChrome; }
 int railView() { return height - kChrome - kBack; }
 
 int rowCount(int index) {
   if (index == 0) return 3;
-  if (index == 1) return 5;
-  return 2;
+  if (index == 1) return 6;
+  if (index == 2) return 2;
+  return 5;
+}
+
+SpeechVoice voiceRow(int row) {
+  if (row == 1) return SpeechVoice::British;
+  if (row == 2) return SpeechVoice::Neutral;
+  if (row == 3) return SpeechVoice::Australian;
+  return SpeechVoice::American;
+}
+
+int stepHit(int localX) {
+  const int minus = detailW() - 96;
+  const int plus = detailW() - 22;
+  if (localX >= plus - 22) return 1;
+  if (localX >= minus - 22 && localX < plus - 22) return -1;
+  return 0;
 }
 
 float scrollMax(int pixels, int view) {
@@ -80,7 +97,9 @@ float scrollMax(int pixels, int view) {
 }
 
 float railMax() { return scrollMax(kTabs * kIcon, railView()); }
-float detailMax(int index) { return scrollMax(rowCount(index) * kRow + 16, detailH()); }
+float detailMax(int index) {
+  return scrollMax(rowCount(index) * kRow + 16 + loadReserve(), detailH());
+}
 
 void settleScrolls() {
   railTarget = clampf(railTarget, 0.f, railMax());
@@ -139,6 +158,7 @@ void drawDetail(int index, int x0, int scroll) {
   const char* name = "";
   const char* value = "";
   bool accent = false;
+  bool stepper = false;
   const int rows = rowCount(index);
   const int cardX = x0 + 8;
   const int cardW = detailW() - 16;
@@ -149,6 +169,7 @@ void drawDetail(int index, int x0, int scroll) {
   for (int row = 0; row < rows; ++row) {
     const int y = cardY + row * kRow + kRow / 2;
     accent = false;
+    stepper = false;
     if (index == 0) {
       if (row == 0) {
         name = "Brightness";
@@ -156,6 +177,7 @@ void drawDetail(int index, int x0, int scroll) {
         snprintf(bright, sizeof(bright), "%d", settingsBrightness());
         value = bright;
         accent = true;
+        stepper = true;
       } else if (row == 1) {
         name = "Appearance";
         value = uiLight() ? "Light" : "Dark";
@@ -173,10 +195,16 @@ void drawDetail(int index, int x0, int scroll) {
         snprintf(volume, sizeof(volume), "%d", settingsVolume());
         value = volume;
         accent = true;
+        stepper = true;
+      } else if (row == 5) {
+        name = "Test";
+        value = "Play";
+        accent = true;
       } else {
-        name = settingsVoiceName(static_cast<SpeechVoice>(row));
-        value = chosen == static_cast<SpeechVoice>(row) ? "On" : "";
-        accent = chosen == static_cast<SpeechVoice>(row);
+        const SpeechVoice voice = voiceRow(row);
+        name = settingsVoiceName(voice);
+        value = chosen == voice ? "On" : settingsVoiceKind(voice);
+        accent = chosen == voice;
       }
     } else if (index == 2) {
       if (row == 0) {
@@ -190,11 +218,17 @@ void drawDetail(int index, int x0, int scroll) {
         value = settingsStealth() ? "On" : "Off";
         accent = settingsStealth();
       }
-    } else {
+    } else if (row < 2) {
       const SpeechModel chosen = settingsModel();
       name = settingsModelName(static_cast<SpeechModel>(row));
       value = chosen == static_cast<SpeechModel>(row) ? "On" : "";
       accent = chosen == static_cast<SpeechModel>(row);
+    } else {
+      const SpeechHear chosen = settingsHear();
+      const SpeechHear hear = static_cast<SpeechHear>(row - 2);
+      name = settingsHearName(hear);
+      value = chosen == hear ? "On" : "";
+      accent = chosen == hear;
     }
 
     if (row > 0) {
@@ -204,10 +238,56 @@ void drawDetail(int index, int x0, int scroll) {
     canvas.setTextDatum(middle_left);
     canvas.setTextColor(uiFg(), uiElevated());
     canvas.drawString(name, cardX + 12, y);
-    canvas.setTextDatum(middle_right);
     canvas.setTextColor(accent ? uiAccent() : uiGrey(), uiElevated());
-    canvas.drawString(value, cardX + cardW - 12, y);
+    if (stepper) {
+      const int right = cardX + cardW - 14;
+      canvas.setTextDatum(middle_right);
+      canvas.drawString("+", right, y);
+      canvas.setTextDatum(middle_center);
+      canvas.drawString(value, right - 40, y);
+      canvas.drawString("-", right - 78, y);
+    } else {
+      canvas.setTextDatum(middle_right);
+      canvas.drawString(value, cardX + cardW - 12, y);
+    }
   }
+}
+
+int loadReserve() {
+  const VoiceLoadInfo load = voiceLoad();
+  if (load.kind != VoiceLoad::None || load.ready) return 40;
+  return 0;
+}
+
+void drawLoadBar() {
+  const VoiceLoadInfo load = voiceLoad();
+  if (load.kind == VoiceLoad::None && !load.ready) return;
+  const char* label = "Ready";
+  float portion = 1.f;
+  if (!load.ready) {
+    uint32_t expect = 16000;
+    if (load.kind == VoiceLoad::Model) {
+      label = settingsModelName(settingsModel());
+      expect = 20000;
+    } else if (load.kind == VoiceLoad::Hear) {
+      label = settingsHearName(settingsHear());
+      expect = 15000;
+    } else {
+      label = settingsVoiceName(settingsVoice());
+    }
+    portion = (millis() - load.sinceMs) / (float)expect;
+    if (portion < 0.05f) portion = 0.05f;
+    if (portion > 0.92f) portion = 0.92f;
+  }
+  const int x = kRail + 12;
+  const int w = detailW() - 24;
+  const int y = height - 28;
+  canvas.setFont(&fonts::FreeSansBold9pt7b);
+  canvas.setTextDatum(top_left);
+  canvas.setTextColor(uiFg(), uiBg());
+  canvas.drawString(load.ready ? "Ready" : label, x, y - 16);
+  canvas.fillRoundRect(x, y, w, 8, 3, uiLine());
+  canvas.fillRoundRect(x, y, (int)(w * portion), 8, 3, uiAccent());
 }
 
 void drawRail() {
@@ -237,7 +317,8 @@ void drawSettings() {
   canvas.fillScreen(uiBg());
   chromeDraw(canvas, heldPhase, width);
   drawRail();
-  canvas.setClipRect(kRail, kChrome, detailW(), detailH());
+  const int reserve = loadReserve();
+  canvas.setClipRect(kRail, kChrome, detailW(), detailH() - reserve);
   const int base = (int)floorf(tabPos);
   for (int i = base; i <= base + 1; ++i) {
     if (i < 0 || i >= kTabs) continue;
@@ -245,6 +326,7 @@ void drawSettings() {
     drawDetail(i, x0, (int)detailScroll[i]);
   }
   canvas.clearClipRect();
+  drawLoadBar();
 }
 
 // Home and settings are each a full-screen sprite. Painting the home page
@@ -271,15 +353,15 @@ void presentSettings() {
 }
 
 void activateRow(int index, int row, int localX) {
-  const bool adjust = localX > detailW() - 110;
-  const bool plus = localX > detailW() - 56;
+  const int step = stepHit(localX);
   if (index == 0) {
-    if (row == 0 && adjust) settingsSetBrightness(settingsBrightness() + (plus ? 20 : -20));
+    if (row == 0 && step) settingsSetBrightness(settingsBrightness() + (step > 0 ? 20 : -20));
     else if (row == 1) settingsSetTheme(uiLight() ? Theme::Dark : Theme::Light);
     else if (row == 2) settingsSetRings(!settingsRings());
   } else if (index == 1) {
-    if (row == 4 && adjust) settingsSetVolume(settingsVolume() + (plus ? 10 : -10));
-    else if (row >= 0 && row <= 3) settingsSetVoice(static_cast<SpeechVoice>(row));
+    if (row == 4 && step) settingsSetVolume(settingsVolume() + (step > 0 ? 10 : -10));
+    else if (row == 5) voicePreview();
+    else if (row >= 0 && row <= 3) settingsSetVoice(voiceRow(row));
   } else if (index == 2) {
     if (row == 0) settingsSetCpuMhz(settingsCpuMhz() >= 200 ? 160 : 240);
     else if (row == 1) settingsSetStealth(!settingsStealth());
@@ -287,6 +369,12 @@ void activateRow(int index, int row, int localX) {
     settingsSetModel(SpeechModel::Qwen3);
   } else if (row == 1) {
     settingsSetModel(SpeechModel::Qwen25);
+  } else if (row == 2) {
+    settingsSetHear(SpeechHear::Small);
+  } else if (row == 3) {
+    settingsSetHear(SpeechHear::Base);
+  } else if (row == 4) {
+    settingsSetHear(SpeechHear::Tiny);
   }
 }
 

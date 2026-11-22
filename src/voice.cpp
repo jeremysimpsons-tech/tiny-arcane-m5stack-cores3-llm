@@ -31,15 +31,59 @@ void finishBoot(bool ok) {
 }
 
 String g_kws;
+String g_vad;
 String g_asr;
 String g_llm;
 String g_audio;
 String g_tts;
 std::atomic<uint8_t> g_stop{0};
+std::atomic<uint8_t> g_preview{0};
 bool g_quiet = false;
 uint32_t g_speakUntil = 0;
 uint32_t g_holdUntil = 0;
-int g_spoken = 0;
+String g_raw;
+String g_thought;
+String g_answer;
+bool g_haveAnswer = false;
+SpeechVoice g_loadedVoice = SpeechVoice::American;
+bool g_voiceFailed = false;
+SpeechVoice g_failedVoice = SpeechVoice::American;
+uint8_t g_voiceEpoch = 0;
+SpeechModel g_loadedModel = SpeechModel::Qwen3;
+bool g_modelFailed = false;
+SpeechModel g_failedModel = SpeechModel::Qwen3;
+uint8_t g_modelEpoch = 0;
+int g_appliedVolume = -1;
+String g_heard;
+bool g_ask = false;
+bool g_greet = false;
+// After Hi, stay on Listening this long for the question to start.
+bool g_holdListen = false;
+uint32_t g_listenUntil = 0;
+uint32_t g_decodeUntil = 0;
+bool g_heardSpeech = false;
+uint8_t g_relisten = 0;
+constexpr uint32_t kQuestionWaitMs = 4000;
+constexpr uint32_t kDecodeWaitMs = 8000;
+SpeechHear g_loadedHear = SpeechHear::Small;
+bool g_hearWhisper = false;
+bool g_hearFailed = false;
+SpeechHear g_failedHear = SpeechHear::Small;
+uint8_t g_hearEpoch = 0;
+std::atomic<uint8_t> g_load{0};
+std::atomic<uint32_t> g_loadSince{0};
+std::atomic<uint32_t> g_loadDone{0};
+
+struct LoadBar {
+  explicit LoadBar(VoiceLoad kind) {
+    g_loadSince.store(millis());
+    g_load.store(static_cast<uint8_t>(kind));
+  }
+  ~LoadBar() {
+    g_load.store(0);
+    g_loadDone.store(millis());
+  }
+};
 
 const char* phaseName(CenterPhase phase) {
   if (phase == CenterPhase::Listen) return "listening";
@@ -82,7 +126,7 @@ struct UnitReply {
   String message;
 };
 
-UnitReply askUnit(const String& cmd, const char* requestId, uint32_t timeoutMs) {
+UnitReply askUnit(const String& cmd, const char* requestId, uint32_t timeoutMs, bool complain = true) {
   UnitReply reply;
   reply.got = g_module.msg.sendCmdAndWaitToTakeMsg(
       cmd.c_str(), requestId,
@@ -97,7 +141,7 @@ UnitReply askUnit(const String& cmd, const char* requestId, uint32_t timeoutMs) 
     return reply;
   }
   if (reply.code != 0) {
-    logf("voice: %s error %d %s\n", requestId, reply.code, reply.message.c_str());
+    if (complain) logf("voice: %s error %d %s\n", requestId, reply.code, reply.message.c_str());
     reply.workId = "";
   }
   return reply;
@@ -115,9 +159,10 @@ String setupSpeechUnit(const char* unit, const char* object, const char* model, 
   doc["data"]["response_format"] = "sys.pcm";
   doc["data"]["enoutput"] = false;
   doc["data"]["enaudio"] = true;
+  // Text in, sound out. The model stream is not wired here, so a thinking
+  // block can be kept back and only the answer is spoken.
   JsonArray input = doc["data"]["input"].to<JsonArray>();
-  input.add(g_llm);
-  input.add(g_kws);
+  input.add("tts.utf-8.stream");
   String cmd;
   serializeJson(doc, cmd);
   const UnitReply reply = askUnit(cmd, requestId.c_str(), timeoutMs);
@@ -129,11 +174,347 @@ String setupLlm(const String& model) {
   m5_module_llm::ApiLlmSetupConfig_t config;
   config.model = model;
   config.prompt = "You are Arcane. Answer in one short spoken sentence.";
-  config.max_token_len = 48;
-  config.input = {g_asr, g_kws};
-  config.enkws = true;
+  config.max_token_len = 64;
+  // The question is sent from here, with /no_think, so a thinking block does
+  // not use up the whole reply.
+  config.input = {"llm.utf-8.stream"};
+  config.enkws = false;
   config.setParam("enable_thinking", false);
   return g_module.llm.setup(config);
+}
+
+const char* voicePack(SpeechVoice voice) {
+  if (voice == SpeechVoice::Neutral) return "melotts-en-default";
+  if (voice == SpeechVoice::British) return "melotts-en-br";
+  if (voice == SpeechVoice::Australian) return "melotts-en-au";
+  return "melotts-en-us";
+}
+
+uint32_t voiceWait(SpeechVoice voice) {
+  return voice == SpeechVoice::American ? 45000 : 30000;
+}
+
+const char* modelPack(SpeechModel model) {
+  if (model == SpeechModel::Qwen25) return "qwen2.5-0.5B-prefill-20e";
+  return "qwen3-0.6B-ax630c";
+}
+
+const char* hearPack(SpeechHear hear) {
+  if (hear == SpeechHear::Base) return "whisper-base";
+  if (hear == SpeechHear::Tiny) return "whisper-tiny";
+  return "whisper-small";
+}
+
+bool exitUnit(const String& workId, const char* requestId) {
+  if (workId.isEmpty()) return true;
+  JsonDocument doc;
+  doc["request_id"] = requestId;
+  doc["work_id"] = workId;
+  doc["action"] = "exit";
+  String cmd;
+  serializeJson(doc, cmd);
+  const UnitReply reply = askUnit(cmd, requestId, 3000);
+  return reply.got && reply.code == 0;
+}
+
+bool openVoice(SpeechVoice voice) {
+  logf("voice: loading %s\n", settingsVoiceName(voice));
+  String id = setupSpeechUnit("melotts", "melotts.setup", voicePack(voice), voiceWait(voice));
+  // The module keeps a single speech voice. The first setup can miss if the
+  // previous one has not released that slot yet.
+  if (id.isEmpty()) {
+    delay(800);
+    id = setupSpeechUnit("melotts", "melotts.setup", voicePack(voice), voiceWait(voice));
+  }
+  if (id.isEmpty()) {
+    logf("voice: %s is not on the module\n", settingsVoiceName(voice));
+    return false;
+  }
+  g_tts = id;
+  g_loadedVoice = voice;
+  return true;
+}
+
+// exact: a test must come out in the voice that was tapped.
+// A reply still speaks if that pack is missing, using the voice already loaded.
+bool ensureVoice(SpeechVoice want, bool exact) {
+  if (!g_tts.isEmpty() && want == g_loadedVoice) return true;
+  const uint8_t epoch = settingsVoiceEpoch();
+  if (!exact && g_voiceFailed && want == g_failedVoice && epoch == g_voiceEpoch && !g_tts.isEmpty()) {
+    return true;
+  }
+  const SpeechVoice previous = g_loadedVoice;
+  const bool hadVoice = !g_tts.isEmpty();
+  LoadBar loading(VoiceLoad::Voice);
+  if (hadVoice && !exitUnit(g_tts, "tts_exit")) {
+    // Leaving the id blank while the module still holds the voice makes every
+    // later choice silent. Keep the voice that is actually loaded.
+    logLine("voice: the current voice stayed loaded");
+    g_voiceFailed = true;
+    g_failedVoice = want;
+    g_voiceEpoch = epoch;
+    return !exact;
+  }
+  g_tts = "";
+  if (openVoice(want)) {
+    g_voiceFailed = false;
+    return true;
+  }
+  const bool restored = hadVoice && openVoice(previous);
+  const bool fallback = !restored && openVoice(SpeechVoice::American);
+  g_voiceFailed = true;
+  g_failedVoice = want;
+  g_voiceEpoch = epoch;
+  if (!restored && !fallback) logLine("voice: speech voice did not restart");
+  return (restored || fallback) && !exact;
+}
+
+bool openModel(SpeechModel model) {
+  logf("voice: loading %s\n", settingsModelName(model));
+  const String id = setupLlm(modelPack(model));
+  if (id.isEmpty()) {
+    logf("voice: %s is not on the module\n", settingsModelName(model));
+    return false;
+  }
+  g_llm = id;
+  g_loadedModel = model;
+  logf("voice: model ready %s\n", g_llm.c_str());
+  return true;
+}
+
+bool ensureModel(SpeechModel want) {
+  if (!g_llm.isEmpty() && want == g_loadedModel) return true;
+  const uint8_t epoch = settingsModelEpoch();
+  if (g_modelFailed && want == g_failedModel && epoch == g_modelEpoch && !g_llm.isEmpty()) return true;
+  const SpeechModel previous = g_loadedModel;
+  const bool hadModel = !g_llm.isEmpty();
+  LoadBar loading(VoiceLoad::Model);
+  exitUnit(g_llm, "llm_exit");
+  g_llm = "";
+  if (openModel(want)) {
+    g_modelFailed = false;
+    return true;
+  }
+  if (hadModel) openModel(previous);
+  g_modelFailed = true;
+  g_failedModel = want;
+  g_modelEpoch = epoch;
+  return !g_llm.isEmpty();
+}
+
+void applyVolume(int volume) {
+  if (g_audio.isEmpty()) return;
+  // This module's audio unit has no "work" action. Playback setup reads
+  // "volume" on a 0.0 to 1.0 scale. 100 on the slider is 1.0.
+  JsonDocument doc;
+  doc["request_id"] = "audio_volume";
+  doc["work_id"] = g_audio;
+  doc["action"] = "setup";
+  doc["object"] = "audio.play";
+  doc["data"]["volume"] = volume / 100.0f;
+  String cmd;
+  serializeJson(doc, cmd);
+  const UnitReply reply = askUnit(cmd, "audio_volume", 1500, false);
+  // setup applies the level and then returns -1. An empty failure is that return.
+  const bool applied = reply.got && (reply.code == 0 || reply.code == -1);
+  g_appliedVolume = volume;
+  if (!applied) {
+    logf("voice: volume %d was not applied (%d %s)\n", volume, reply.code, reply.message.c_str());
+  } else {
+    logf("voice: volume %d\n", volume);
+  }
+}
+
+bool spokenChar(char c) {
+  if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return true;
+  switch (c) {
+    case ' ':
+    case '.':
+    case ',':
+    case '?':
+    case '!':
+    case '\'':
+    case '-':
+    case ':':
+    case ';':
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Keep the thinking block. Speak the words after it, without markdown marks
+// the speaker would read aloud. A reply with no thinking block is the answer.
+String spokenAnswer(const String& raw) {
+  String shown = raw;
+  shown.trim();
+  if (shown.length() > 160) shown = shown.substring(0, 160);
+  logf("voice: model %s\n", shown.length() ? shown.c_str() : "(empty)");
+  String lower = raw;
+  lower.toLowerCase();
+  const int open = lower.indexOf("<think>");
+  const int close = lower.lastIndexOf("</think>");
+  String answer = raw;
+  if (open >= 0 && close >= open) {
+    g_thought = raw.substring(open + 7, close);
+    g_thought.trim();
+    answer = raw.substring(close + 8);
+    logf("voice: thought kept %u\n", (unsigned)g_thought.length());
+  } else if (open >= 0) {
+    g_thought = raw.substring(open + 7);
+    g_thought.trim();
+    logf("voice: thought kept %u\n", (unsigned)g_thought.length());
+    return "";
+  } else {
+    g_thought = "";
+  }
+  answer.replace("+", " plus ");
+  answer.replace("=", " equals ");
+  String out;
+  out.reserve(answer.length());
+  bool spaced = true;
+  for (unsigned i = 0; i < answer.length(); ++i) {
+    char c = answer[i];
+    if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    if (!spokenChar(c)) c = ' ';
+    if (c == ' ') {
+      if (spaced) continue;
+      spaced = true;
+      out += ' ';
+      continue;
+    }
+    spaced = false;
+    out += c;
+  }
+  out.trim();
+  return out;
+}
+
+void finishQuiet() {
+  if (static_cast<int32_t>(g_holdUntil - millis()) > 0) {
+    g_speakUntil = g_holdUntil;
+    return;
+  }
+  setPhase(CenterPhase::Rest);
+}
+
+void say(const String& text, bool exactVoice) {
+  if (text.isEmpty()) {
+    logLine("voice: nothing to say");
+    finishQuiet();
+    return;
+  }
+  const int volume = settingsVolume();
+  if (volume != g_appliedVolume) applyVolume(volume);
+  if (!ensureVoice(settingsVoice(), exactVoice)) {
+    logLine(exactVoice ? "voice: test voice is not on the module" : "voice: no speech voice");
+    finishQuiet();
+    return;
+  }
+  g_module.melotts.inference(g_tts, text, 0);
+  const uint32_t ms = text.length() * 90u;
+  g_speakUntil = millis() + (ms < 1200u ? 1200u : ms);
+  setPhase(CenterPhase::Speak);
+  String shown = text;
+  if (shown.length() > 120) shown = shown.substring(0, 120);
+  logf("voice: saying %s\n", shown.c_str());
+}
+
+void dropReply() {
+  g_raw = "";
+  g_answer = "";
+  g_haveAnswer = false;
+}
+
+bool idle() {
+  if (g_haveAnswer || g_raw.length() || g_speakUntil) return false;
+  return static_cast<CenterPhase>(g_phase.load()) == CenterPhase::Rest;
+}
+
+String setupWhisper(SpeechHear hear) {
+  JsonDocument doc;
+  const char* pack = hearPack(hear);
+  String requestId = String("whisper_") + pack;
+  requestId.replace("-", "_");
+  doc["request_id"] = requestId;
+  doc["work_id"] = "whisper";
+  doc["action"] = "setup";
+  doc["object"] = "whisper.setup";
+  doc["data"]["model"] = pack;
+  doc["data"]["response_format"] = "asr.utf-8";
+  doc["data"]["language"] = "en";
+  doc["data"]["enoutput"] = true;
+  JsonArray input = doc["data"]["input"].to<JsonArray>();
+  input.add("sys.pcm");
+  input.add(g_kws);
+  if (!g_vad.isEmpty()) input.add(g_vad);
+  String cmd;
+  serializeJson(doc, cmd);
+  // Small takes longer than the library's 10 second setup wait.
+  const UnitReply reply = askUnit(cmd, requestId.c_str(), 25000);
+  if (!reply.workId.isEmpty()) logf("voice: recognizer %s\n", pack);
+  return reply.workId;
+}
+
+bool openZipformer() {
+  logLine("voice: loading the streaming recognizer");
+  exitUnit(g_asr, "hear_exit");
+  g_asr = "";
+  m5_module_llm::ApiAsrSetupConfig_t asr;
+  asr.input = {"sys.pcm", g_kws};
+  const String id = g_module.asr.setup(asr, "asr_setup", "en_US");
+  if (id.isEmpty()) return false;
+  g_asr = id;
+  g_hearWhisper = false;
+  logf("voice: speech to text ready %s\n", g_asr.c_str());
+  return true;
+}
+
+bool openHear(SpeechHear hear) {
+  logf("voice: loading %s\n", settingsHearName(hear));
+  exitUnit(g_asr, "hear_exit");
+  g_asr = "";
+  const String id = setupWhisper(hear);
+  if (id.isEmpty()) {
+    logf("voice: %s is not on the module\n", settingsHearName(hear));
+    return false;
+  }
+  g_asr = id;
+  g_loadedHear = hear;
+  g_hearWhisper = true;
+  logf("voice: speech to text ready %s\n", g_asr.c_str());
+  return true;
+}
+
+bool ensureHear(SpeechHear want) {
+  if (g_hearWhisper && !g_asr.isEmpty() && want == g_loadedHear) return true;
+  const uint8_t epoch = settingsHearEpoch();
+  if (g_hearFailed && want == g_failedHear && epoch == g_hearEpoch && !g_asr.isEmpty()) return true;
+  LoadBar loading(VoiceLoad::Hear);
+  if (openHear(want)) {
+    g_hearFailed = false;
+    return true;
+  }
+  const SpeechHear order[3] = {SpeechHear::Small, SpeechHear::Base, SpeechHear::Tiny};
+  for (SpeechHear other : order) {
+    if (other == want) continue;
+    if (openHear(other)) {
+      g_hearFailed = true;
+      g_failedHear = want;
+      g_hearEpoch = epoch;
+      return true;
+    }
+  }
+  if (openZipformer()) {
+    g_hearFailed = true;
+    g_failedHear = want;
+    g_hearEpoch = epoch;
+    return true;
+  }
+  g_hearFailed = true;
+  g_failedHear = want;
+  g_hearEpoch = epoch;
+  return false;
 }
 
 bool setupChain() {
@@ -142,11 +523,16 @@ bool setupChain() {
   logLine("voice: reset done");
 
   markBoot(VoiceBoot::Audio, "voice: setting up audio");
-  g_audio = g_module.audio.setup();
+  m5_module_llm::ApiAudioSetupConfig_t audio;
+  audio.playVolume = settingsVolume() / 100.0f;
+  g_audio = g_module.audio.setup(audio);
   if (g_audio.isEmpty()) {
     logLine("voice: audio setup failed");
     return false;
   }
+  // The library setup uses a command this audio unit ignores. The loop sends
+  // the saved level with the playback setup below.
+  g_appliedVolume = -1;
   logLine("voice: audio ready");
 
   markBoot(VoiceBoot::Wake, "voice: setting up wake words");
@@ -154,6 +540,8 @@ bool setupChain() {
   // list on newlines. A later JSON array with boost and threshold marks did not.
   m5_module_llm::ApiKwsSetupConfig_t kws;
   kws.kws = "TINY ARCANE\nHEY TINY\nHI TINY\nHEY ARCANE\nHI ARCANE";
+  // The module's own wake sound is a fixed male "Hi". The selected voice says it instead.
+  kws.setParam("enwake_audio", false);
   g_kws = g_module.kws.setup(kws, "kws_setup", "en_US");
   if (g_kws.isEmpty()) {
     logLine("voice: wake-word setup failed");
@@ -163,61 +551,126 @@ bool setupChain() {
   logLine("voice: wake words are Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, Hi Arcane");
 
   markBoot(VoiceBoot::Speech, "voice: setting up speech to text");
-  m5_module_llm::ApiAsrSetupConfig_t asr;
-  asr.input = {"sys.pcm", g_kws};
-  g_asr = g_module.asr.setup(asr, "asr_setup", "en_US");
-  if (g_asr.isEmpty()) {
-    logLine("voice: speech unit unavailable, trying whisper");
-    m5_module_llm::ApiWhisperSetupConfig_t whisper;
-    whisper.language = "en";
-    whisper.input = {"sys.pcm", g_kws};
-    g_asr = g_module.whisper.setup(whisper, "whisper_setup", "en_US");
-  }
-  if (g_asr.isEmpty()) {
+  m5_module_llm::ApiVadSetupConfig_t vad;
+  vad.enoutput = true;
+  // The detector stays asleep until the wake word, then marks the question.
+  // Left on the open microphone, it was closing on silence and Whisper
+  // returned a blank clip before the question was spoken.
+  vad.input = {"sys.pcm", g_kws};
+  g_vad = g_module.vad.setup(vad, "vad_setup");
+  if (g_vad.isEmpty()) logLine("voice: speech activity setup failed");
+  else logf("voice: speech activity ready %s\n", g_vad.c_str());
+  if (!ensureHear(settingsHear())) {
     logLine("voice: speech setup failed");
     return false;
   }
-  logf("voice: speech to text ready %s\n", g_asr.c_str());
 
-  markBoot(VoiceBoot::Model, "voice: loading qwen3-0.6B");
-  g_llm = setupLlm("qwen3-0.6B-ax630c");
-  if (g_llm.isEmpty()) {
-    logLine("voice: qwen3-0.6B unavailable, trying the factory model");
-    g_llm = setupLlm("qwen2.5-0.5B-prefill-20e");
+  markBoot(VoiceBoot::Model, "voice: setting up the model");
+  const SpeechModel savedModel = settingsModel();
+  const SpeechModel otherModel =
+      savedModel == SpeechModel::Qwen3 ? SpeechModel::Qwen25 : SpeechModel::Qwen3;
+  if (!openModel(savedModel)) {
+    if (!openModel(otherModel)) {
+      logLine("voice: model setup failed");
+      return false;
+    }
+    g_modelFailed = true;
+    g_failedModel = savedModel;
+    g_modelEpoch = settingsModelEpoch();
   }
-  if (g_llm.isEmpty()) {
-    logLine("voice: model setup failed");
-    return false;
-  }
-  logf("voice: model ready %s\n", g_llm.c_str());
 
-  markBoot(VoiceBoot::Speak, "voice: setting up American English speech");
-  const char* voices[] = {"melotts-en-us", "melotts-en-default"};
-  const uint32_t waits[] = {45000, 30000};
-  for (int i = 0; i < 2; ++i) {
-    logf("voice: trying speech %s\n", voices[i]);
-    g_tts = setupSpeechUnit("melotts", "melotts.setup", voices[i], waits[i]);
-    if (!g_tts.isEmpty()) return true;
+  markBoot(VoiceBoot::Speak, "voice: setting up speech");
+  const SpeechVoice savedVoice = settingsVoice();
+  if (openVoice(savedVoice)) return true;
+  const bool american = savedVoice != SpeechVoice::American && openVoice(SpeechVoice::American);
+  const bool neutral = !american && savedVoice != SpeechVoice::Neutral && openVoice(SpeechVoice::Neutral);
+  if (american || neutral) {
+    g_voiceFailed = true;
+    g_failedVoice = savedVoice;
+    g_voiceEpoch = settingsVoiceEpoch();
+    return true;
   }
   logLine("voice: speech output setup failed");
   return false;
 }
 
+// The module sends the whole phrase so far on every update, not just the new words.
+void rememberHeard(const String& delta) {
+  String piece = delta;
+  piece.trim();
+  if (!piece.length()) return;
+  g_heard = piece;
+}
+
+void sendBare(const String& workId, const char* action, const char* requestId);
+
+bool fillerPhrase(const String& text) {
+  String words = text;
+  words.trim();
+  words.toLowerCase();
+  while (words.length() && (words.endsWith(".") || words.endsWith("!") || words.endsWith("?") ||
+                            words.endsWith(","))) {
+    words.remove(words.length() - 1);
+    words.trim();
+  }
+  String flat = words;
+  flat.replace("[", "");
+  flat.replace("]", "");
+  flat.replace("_", "");
+  flat.replace(" ", "");
+  if (flat == "blankaudio" || flat == "nospeech") return true;
+  return words == "ah" || words == "oh" || words == "uh" || words == "um" || words == "hmm" ||
+         words == "hi" || words == "hey" || words == "hello";
+}
+
+void listenAgain() {
+  g_heard = "";
+  g_ask = false;
+  g_heardSpeech = false;
+  g_decodeUntil = 0;
+  sendBare(g_vad, "work", "vad_again");
+  sendBare(g_asr, "work", "asr_again");
+  setPhase(CenterPhase::Listen);
+}
+
 void onAsr(const String& raw) {
   JsonDocument doc;
   if (deserializeJson(doc, raw)) return;
+  String delta;
+  bool finish = false;
   if (doc["data"].is<JsonObject>()) {
-    const String delta = doc["data"]["delta"].as<String>();
-    const bool finish = doc["data"]["finish"].as<bool>();
-    if (!finish) {
-      setPhase(CenterPhase::Listen);
-      return;
-    }
-    setPhase(delta.length() ? CenterPhase::Think : CenterPhase::Rest);
+    delta = doc["data"]["delta"].as<String>();
+    finish = doc["data"]["finish"].as<bool>();
+  } else {
+    delta = doc["data"].as<String>();
+    finish = true;
+  }
+  rememberHeard(delta);
+  if (!finish) {
+    setPhase(CenterPhase::Listen);
     return;
   }
-  const String text = doc["data"].as<String>();
-  setPhase(text.length() ? CenterPhase::Think : CenterPhase::Rest);
+  g_heard.trim();
+  if (!g_heard.length() || fillerPhrase(g_heard)) {
+    if (g_heard.length()) logf("voice: ignored %s\n", g_heard.c_str());
+    if (g_holdListen && g_relisten < 2) {
+      g_relisten++;
+      g_listenUntil = millis() + kQuestionWaitMs;
+      listenAgain();
+      logLine("voice: listening for the question");
+      return;
+    }
+    g_holdListen = false;
+    g_listenUntil = 0;
+    g_heard = "";
+    setPhase(CenterPhase::Rest);
+    return;
+  }
+  if (g_heard.length() > 160) g_heard = g_heard.substring(0, 160);
+  g_holdListen = false;
+  g_listenUntil = 0;
+  g_ask = true;
+  setPhase(CenterPhase::Think);
 }
 
 void onLlm(const String& raw) {
@@ -232,16 +685,14 @@ void onLlm(const String& raw) {
     delta = doc["data"].as<String>();
     finish = true;
   }
-  if (delta.length()) {
-    g_spoken += delta.length();
-    setPhase(CenterPhase::Speak);
+  if (delta.length() && g_raw.length() < 600) {
+    g_raw += delta;
+    setPhase(CenterPhase::Think);
   }
-  if (finish) {
-    const uint32_t ms = g_spoken * 90u;
-    g_speakUntil = millis() + (ms < 1200u ? 1200u : ms);
-    g_spoken = 0;
-    setPhase(CenterPhase::Speak);
-  }
+  if (!finish) return;
+  g_answer = spokenAnswer(g_raw);
+  g_raw = "";
+  g_haveAnswer = true;
 }
 
 void sendBare(const String& workId, const char* action, const char* requestId) {
@@ -259,18 +710,24 @@ void cutTurn() {
   g_quiet = true;
   g_holdUntil = 0;
   g_speakUntil = 0;
-  g_spoken = 0;
+  g_holdListen = false;
+  g_listenUntil = 0;
+  g_decodeUntil = 0;
+  g_heardSpeech = false;
+  g_relisten = 0;
+  g_preview.store(0);
+  dropReply();
+  g_heard = "";
+  g_ask = false;
   setPhase(CenterPhase::Rest);
   logLine("voice: stop");
-  // Drop the speaker buffer first. This closes playback only. The microphone stays up.
+  // Drop the speaker buffer. Pause speech-to-text so a noise is not taken as the
+  // question. The next wake opens it. This module's model and speech voice have
+  // no pause or resume action.
   sendBare(g_audio, "queue_play_stop", "audio_queue_stop");
   sendBare(g_audio, "play_stop", "audio_play_stop");
   sendBare(g_asr, "pause", "asr_pause");
   sendBare(g_llm, "pause", "llm_pause");
-  sendBare(g_tts, "pause", "tts_pause");
-  sendBare(g_asr, "work", "asr_work");
-  sendBare(g_llm, "work", "llm_work");
-  sendBare(g_tts, "work", "tts_work");
 }
 
 bool isSpeech(const String& id, const String& object) {
@@ -286,21 +743,47 @@ void handle(const m5_module_llm::ResponseMsg_t& msg) {
   const bool wake = sameUnit(msg.work_id, g_kws) || msg.object.startsWith("kws");
   const bool speech = isSpeech(msg.work_id, msg.object);
   const bool model = isModel(msg.work_id, msg.object);
-  if (logged < 24) {
+  const bool activity = sameUnit(msg.work_id, g_vad) || msg.object.startsWith("vad");
+  if (!activity && logged < 24) {
     logf("voice: msg %s %s\n", msg.work_id.c_str(), msg.object.c_str());
     logged++;
+  }
+  if (activity) {
+    if (!g_holdListen || g_quiet) return;
+    if (g_phase.load() == static_cast<uint8_t>(CenterPhase::Speak)) return;
+    JsonDocument doc;
+    bool active = true;
+    if (!deserializeJson(doc, msg.raw_msg) && doc["data"].is<bool>()) active = doc["data"].as<bool>();
+    if (active) {
+      if (!g_heardSpeech) logLine("voice: question started");
+      g_heardSpeech = true;
+      g_decodeUntil = 0;
+    } else if (g_heardSpeech) {
+      g_decodeUntil = millis() + kDecodeWaitMs;
+    }
+    return;
   }
   if (wake) {
     JsonDocument doc;
     if (!deserializeJson(doc, msg.raw_msg) && doc["data"].is<bool>() && !doc["data"].as<bool>()) return;
     g_quiet = false;
     g_speakUntil = 0;
-    g_spoken = 0;
+    dropReply();
+    g_heard = "";
+    g_ask = false;
+    g_greet = true;
+    g_holdListen = true;
+    g_listenUntil = 0;
+    g_decodeUntil = 0;
+    g_heardSpeech = false;
+    g_relisten = 0;
     setPhase(CenterPhase::Listen);
     return;
   }
   if (g_quiet) return;
+  // Speech updates belong to the wake that just opened the listen window.
   if (speech) {
+    if (!g_holdListen) return;
     onAsr(msg.raw_msg);
     return;
   }
@@ -334,12 +817,71 @@ void voiceTask(void*) {
   uint32_t nextBeat = millis() + 20000;
   for (;;) {
     if (g_stop.exchange(0)) cutTurn();
+    const int volume = settingsVolume();
+    if (volume != g_appliedVolume) applyVolume(volume);
+    if (g_haveAnswer) {
+      g_haveAnswer = false;
+      const String text = g_answer;
+      g_answer = "";
+      if (!g_quiet) say(text, false);
+      else finishQuiet();
+    } else if (g_greet) {
+      g_greet = false;
+      say("Hi.", false);
+      g_listenUntil = (g_speakUntil ? g_speakUntil : millis()) + kQuestionWaitMs;
+    } else if (g_ask) {
+      g_ask = false;
+      String prompt = g_heard;
+      g_heard = "";
+      logf("voice: heard %s\n", prompt.c_str());
+      prompt += " /no_think";
+      g_raw = "";
+      g_module.llm.inference(g_llm, prompt);
+      setPhase(CenterPhase::Think);
+    } else if (g_preview.load() && idle()) {
+      g_preview.store(0);
+      say("Hi. This is Tiny Arcane.", true);
+    } else if (idle()) {
+      ensureHear(settingsHear());
+      const SpeechModel want = settingsModel();
+      if (want != g_loadedModel || g_llm.isEmpty()) ensureModel(want);
+      // Load a new voice while idle. Doing it on the wake greeting holds
+      // Listening for the whole pack load, and the question is missed.
+      ensureVoice(settingsVoice(), false);
+    }
     g_module.update();
     for (auto& msg : g_module.msg.responseMsgList) handle(msg);
     g_module.msg.responseMsgList.clear();
     if (g_speakUntil && static_cast<int32_t>(millis() - g_speakUntil) >= 0) {
       g_speakUntil = 0;
-      setPhase(CenterPhase::Rest);
+      if (g_phase.load() == static_cast<uint8_t>(CenterPhase::Speak)) {
+        if (g_holdListen) {
+          if (!g_listenUntil) g_listenUntil = millis() + kQuestionWaitMs;
+          if (g_vad.isEmpty() && g_hearWhisper) {
+            g_heardSpeech = true;
+            g_decodeUntil = g_listenUntil + kDecodeWaitMs;
+          }
+          setPhase(CenterPhase::Listen);
+          logLine("voice: listening for the question");
+        } else {
+          setPhase(CenterPhase::Rest);
+        }
+      }
+    }
+    if (g_holdListen && g_heard.isEmpty() && !g_ask) {
+      const bool startMissed = g_listenUntil && !g_heardSpeech &&
+                               static_cast<int32_t>(millis() - g_listenUntil) >= 0;
+      const bool decodeMissed = g_heardSpeech && g_decodeUntil &&
+                                static_cast<int32_t>(millis() - g_decodeUntil) >= 0;
+      if (startMissed || decodeMissed) {
+        g_holdListen = false;
+        g_listenUntil = 0;
+        g_decodeUntil = 0;
+        g_heardSpeech = false;
+        sendBare(g_asr, "pause", "asr_pause");
+        setPhase(CenterPhase::Rest);
+        logLine("voice: no question");
+      }
     }
     if (g_phase.load() == static_cast<uint8_t>(CenterPhase::Rest) &&
         static_cast<int32_t>(millis() - nextBeat) >= 0) {
@@ -353,10 +895,29 @@ void voiceTask(void*) {
 }  // namespace
 
 void voiceStart() {
-  xTaskCreatePinnedToCore(voiceTask, "voice", 24576, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(voiceTask, "voice", 32768, nullptr, 1, nullptr, 0);
 }
 
 void voiceStop() { g_stop.store(1); }
+
+void voicePreview() {
+  logLine("voice: test");
+  g_preview.store(1);
+}
+
+VoiceLoadInfo voiceLoad() {
+  VoiceLoadInfo info;
+  info.kind = static_cast<VoiceLoad>(g_load.load());
+  info.sinceMs = g_loadSince.load();
+  info.ready = false;
+  if (info.kind != VoiceLoad::None) return info;
+  const uint32_t done = g_loadDone.load();
+  if (done && static_cast<int32_t>(millis() - done) < 700) {
+    info.ready = true;
+    info.sinceMs = done;
+  }
+  return info;
+}
 
 CenterPhase voicePhase() {
   return static_cast<CenterPhase>(g_phase.load());
