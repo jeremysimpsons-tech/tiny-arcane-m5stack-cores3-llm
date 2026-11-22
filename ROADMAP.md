@@ -31,7 +31,7 @@ Splash, then a tap. Home opens on Arcane's Rings look (D-010). Voice in the top 
 
 ## Phase 3 — Voice `[x]`
 
-UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake word HELLO, then Listening, Thinking, and Speaking (D-013). Model `qwen3-0.6B-ax630c`, or the factory 0.5B pack if that one is not installed (D-007).
+UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane, then Listening, Thinking, and Speaking (D-013, D-017). Model `qwen3-0.6B-ax630c`, or the factory 0.5B pack if that one is not installed (D-007). Speech is the American MeloTTS voice.
 
 - [x] UART and the module's wake, speech, model, and speech-output chain
 - [x] Strip and rings follow the turn
@@ -55,6 +55,8 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Releases
 
+- v0.4.0 — Splash reads 100% when voice is ready. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. Speech is American MeloTTS. The module startup chime is off.
+- v0.3.1 — StackFlow is updated on the module and qwen3-0.6B is installed.
 - v0.3.0 — Say HELLO. The module answers on its speaker, and the strip follows Listening, Thinking, and Speaking.
 - v0.2.1 — Home strip shows battery and the state words. The board stays on while USB is plugged in.
 - v0.2.0 — Home stage on Rings, and the panel stays on while running from the battery.
@@ -62,7 +64,10 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Changelog
 
-- 2026-11-22 — Module StackFlow updated in place and `qwen3-0.6B-ax630c` installed (D-014).
+- 2026-11-22 — Splash percent sits beside the bar and reads 100% when setup finishes. Monitor lines keep their debug text and gain a date and time. Speech is American MeloTTS. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. The module startup chime is off (D-017). Released as v0.4.0.
+- 2026-11-22 — Splash stays up until the module is ready to hear a wake phrase, and each setup step is logged (D-016).
+- 2026-11-22 — Wake word ignores a door closing, and the strip shows Listening, Thinking, and Speaking during a turn (D-015).
+- 2026-11-22 — Module StackFlow updated in place and `qwen3-0.6B-ax630c` installed (D-014). Released as v0.3.1.
 - 2026-11-22 — Phase 3 confirmed: a spoken turn plays from the module speaker (D-013). Released as v0.3.0.
 - 2026-11-22 — Phase 3 voice: say HELLO, then the strip follows Listening, Thinking, and Speaking (D-013).
 - 2026-11-22 — Home strip is battery percent and the state words. USB no longer leaves the boost fighting the laptop port (D-011, D-012). Released as v0.2.1.

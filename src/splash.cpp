@@ -2,7 +2,11 @@
 
 #include <M5Unified.h>
 
+#include "log.h"
+#include "voice.h"
+
 #include <cmath>
+#include <cstdio>
 #include <esp_memory_utils.h>
 
 #include "akita_mark.h"
@@ -11,7 +15,6 @@ namespace {
 
 constexpr uint32_t kFrameMs = 33;
 constexpr uint32_t kIntroMs = 1700;
-constexpr uint32_t kBarMs = 1600;
 constexpr uint32_t kStepAt[4] = {0, 420, 840, 1260};
 
 constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
@@ -80,7 +83,7 @@ void Splash::begin() {
     M5.Display.setTextColor(kFg, kBg);
     M5.Display.setTextDatum(middle_center);
     M5.Display.drawString("Tiny Arcane", _w / 2, _h / 2);
-    Serial.println("splash: sprite alloc failed");
+    logLine("splash: sprite alloc failed");
     _held = true;
     return;
   }
@@ -90,7 +93,7 @@ void Splash::begin() {
   }
   canvas.setTextDatum(top_left);
   _t0 = millis();
-  Serial.printf("splash: %dx%d psram=%u\n", _w, _h, (unsigned)ESP.getPsramSize());
+  logf("splash: %dx%d psram=%u\n", _w, _h, (unsigned)ESP.getPsramSize());
 }
 
 bool Splash::runStep(int step) {
@@ -114,7 +117,7 @@ bool Splash::runStep(int step) {
 void Splash::advance(uint32_t elapsed) {
   while (_stepsDone < 4 && elapsed >= kStepAt[_stepsDone]) {
     const bool ok = runStep(_stepsDone);
-    Serial.printf("splash step %d %s\n", _stepsDone, ok ? "ok" : "fail");
+    logf("splash step %d %s\n", _stepsDone, ok ? "ok" : "fail");
     _stepsDone++;
   }
 }
@@ -138,22 +141,38 @@ void Splash::drawTracked(const char* text, int cx, int cy, uint16_t color) {
 }
 
 void Splash::draw(uint32_t elapsed) {
+  const VoiceBootInfo boot = voiceBoot();
+  if (static_cast<uint8_t>(boot.step) != _bootSeen) {
+    _bootSeen = static_cast<uint8_t>(boot.step);
+    _bootAt = millis();
+  }
+  int voiceDone = static_cast<int>(boot.step);
+  if (voiceDone > 6) voiceDone = 6;
+  if (boot.settled) voiceDone = 7;
+  float creep = 0.f;
+  if (!boot.settled) {
+    creep = (millis() - _bootAt) / 25000.f;
+    if (creep > 0.8f) creep = 0.8f;
+  }
+  float bar = (_stepsDone + voiceDone + creep) / 11.f;
+  if (bar > 1.f) bar = 1.f;
+  if (boot.settled && boot.ok) bar = 1.f;
+
   const uint32_t t = elapsed > kIntroMs ? kIntroMs : elapsed;
   const float scale = 0.86f + 0.14f * easeOutCubic(t / 700.f);
   const float nameT = easeOutCubic((t - 380.f) / 670.f);
-  float timeP = t / (float)kBarMs;
-  if (timeP > 1.f) timeP = 1.f;
-  const float cap = _stepsDone / 4.f;
-  const float bar = timeP < cap ? timeP : cap;
-  const float pulse = (t >= kIntroMs) ? 0.4f : (0.5f + 0.5f * sinf(t * 0.0075f));
+  const float pulse = boot.settled ? 0.4f : (0.5f + 0.5f * sinf(elapsed * 0.0075f));
 
   const int cx = _w / 2;
   const int cy = (int)(_h * 0.36f);
   const float halfH = kAkitaH * 0.5f;
   const int nameY = cy + (int)(halfH * scale) + 34;
-  const int barW = _w - 72;
-  const int barX = (_w - barW) / 2;
-  const int barY = _h - 22;
+  const int pct = (int)(bar * 100.f + 0.5f);
+  char pctText[8];
+  snprintf(pctText, sizeof(pctText), "%d%%", pct);
+  const int barX = 12;
+  const int barW = _w - 78;
+  const int barY = _h - 20;
   const int barH = 4;
 
   canvas.fillScreen(kBg);
@@ -171,11 +190,11 @@ void Splash::draw(uint32_t elapsed) {
   if (nameT > 0.02f) {
     drawTracked("Tiny Arcane", cx, nameY, lerp565(kBg, kFg, nameT));
   }
-  if (t >= kIntroMs) {
+  if (boot.settled) {
     canvas.setFont(&fonts::FreeSansBold9pt7b);
     canvas.setTextColor(kGrey);
     canvas.setTextDatum(middle_center);
-    canvas.drawString("Tap", cx, _h - 36);
+    canvas.drawString(boot.ok ? "Tap" : "Voice failed", cx, barY - 16);
     canvas.setTextDatum(top_left);
     canvas.setFont(&fonts::FreeSansBold12pt7b);
   }
@@ -185,6 +204,12 @@ void Splash::draw(uint32_t elapsed) {
   if (fillW > 0) {
     canvas.fillRoundRect(barX, barY, fillW, barH, 2, kFg);
   }
+  canvas.setFont(&fonts::FreeSansBold9pt7b);
+  canvas.setTextColor(boot.settled && boot.ok ? kFg : kGrey);
+  canvas.setTextDatum(middle_right);
+  canvas.drawString(pctText, _w - 8, barY + barH / 2);
+  canvas.setTextDatum(top_left);
+  canvas.setFont(&fonts::FreeSansBold12pt7b);
 }
 
 void Splash::release() {
@@ -209,9 +234,13 @@ void Splash::tick() {
   draw(elapsed);
   canvas.pushSprite(0, 0);
 
-  if (elapsed >= kIntroMs && _stepsDone >= 4) {
+  const VoiceBootInfo boot = voiceBoot();
+  if (boot.settled && _stepsDone >= 4) {
+    // The frame just pushed can still be the one from before setup finished.
+    draw(elapsed);
+    canvas.pushSprite(0, 0);
     _held = true;
-    Serial.println("splash hold");
+    logLine(boot.ok ? "splash hold" : "splash voice failed");
     return;
   }
 

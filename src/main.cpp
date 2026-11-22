@@ -1,6 +1,7 @@
 #include <M5Unified.h>
 #include <esp_system.h>
 
+#include "log.h"
 #include "splash.h"
 #include "stage.h"
 #include "voice.h"
@@ -89,8 +90,8 @@ void holdRails(bool logCause) {
   applyPowerSource(false);
 
   if (logCause) {
-    Serial.printf("power hold: last off %s (0x%02x), esp %s\n",
-                  powerOffCause(off), off, resetCause(esp_reset_reason()));
+    logf("power hold: last off %s (0x%02x), esp %s\n",
+         powerOffCause(off), off, resetCause(esp_reset_reason()));
   }
 }
 

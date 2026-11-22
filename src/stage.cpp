@@ -188,9 +188,10 @@ void Stage::draw(uint32_t now) {
 
   canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_left);
-  canvas.setTextColor(kGrey);
+  canvas.setTextColor(kFg, kBg);
   const char* status = statusText(phase);
-  if (status[0] != '\0') canvas.drawString(status, 8, 15);
+  if (status[0] != '\0') canvas.drawString(status, 8, 16);
+  canvas.setTextColor(kGrey, kBg);
 
   char battery[16];
   if (_battery < 0) {

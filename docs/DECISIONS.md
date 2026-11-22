@@ -95,3 +95,21 @@ Speech output tries the English packs the module may already have, in this order
 The module stays on its Ubuntu image. StackFlow was updated from the M5 package repo, and `qwen3-0.6B-ax630c` 0.4 was installed on the module eMMC (932 MB under `/opt/m5stack/data/qwen3-0.6B-ax630c`). The factory `qwen2.5-0.5B-prefill-20e` pack remains as the fallback (D-007, D-013).
 
 Installed units: lib-llm 1.10, llm-sys 1.6, llm-audio 1.9, llm-asr 1.11, llm-kws 1.13, llm-llm 1.12, llm-melotts 1.11.
+
+## D-015 — Stricter wake word (2026-11-22)
+
+HELLO was triggering on ordinary noise, including a door closing. The module's own trigger level is 0.25. Raising it to 0.5, then to 0.35, stopped a spoken HELLO as well. The level is back at the module default until a finer test. The strip shows Listening..., Thinking..., and Speaking... from the module's wake, speech, and reply messages, in off-white, and keeps the word up long enough to read.
+
+## D-016 — Splash waits for the module (2026-11-22)
+
+The splash rings and the loading bar stay up for the whole Module LLM startup: waiting for Linux, reset, audio, wake word, speech to text, the model, and speech output. Tap appears only after the module is ready. A failed setup shows "Voice failed" and then allows a tap, so the panel is not stuck. A cold start of about a minute is the module booting and loading those models.
+
+## D-017 — Percent, stamped logs, American voice, new wake words (2026-11-22)
+
+The loading bar shows a live percent on its right. The frame that freezes at `splash hold` is drawn again after setup has finished, so that frame reads 100%.
+
+The same debug lines stay in the monitor. Each one now starts with a date and time. The Core S3 has no network clock yet, so a boot starts at the time this firmware was compiled and the clock runs forward while the board stays on.
+
+Kokoro is not a speech pack for this AX630C module. That voice is built for the larger AX650. Speech output uses the American MeloTTS pack `melotts-en-us`. If that pack will not start, it tries `melotts-en-default`. The older fast single-speaker voice is no longer used.
+
+HELLO is replaced by five phrases: Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. The module receives them in uppercase, one phrase per line. The trigger level stays at the module default.

@@ -21,5 +21,7 @@ class Splash {
   int _stepsDone = 0;
   int _w = 320;
   int _h = 240;
+  uint8_t _bootSeen = 0xFF;
   uint32_t _t0 = 0;
+  uint32_t _bootAt = 0;
 };
