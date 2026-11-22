@@ -61,6 +61,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Releases
 
+- v0.5.2 — Wake phrases are Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane. A square beside the status stops the turn.
 - v0.5.1 — Opening Settings no longer flashes the home page while the panel slides in.
 - v0.5.0 — Home pages follow the finger into Settings. Display, look, and system choices stay in the Core S3 flash. Wake phrases are heard again.
 - v0.4.0 — Splash reads 100% when voice is ready. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. Speech is American MeloTTS. The module startup chime is off.
@@ -73,8 +74,8 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 ## Changelog
 
 - 2026-11-22 — Opening Settings paints the home page and the settings panel in separate strips, so the home page no longer flashes through Settings while the panel slides in. Released as v0.5.1.
-- 2026-11-22 — Wake phrases use the assistant's name: Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane (D-017).
-- 2026-11-22 — A square beside Listening, Thinking, or Speaking stops that turn. The speaker goes quiet and the next wake phrase still works (D-021).
+- 2026-11-22 — Wake phrases use the assistant's name: Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane (D-017). Released as v0.5.2.
+- 2026-11-22 — A square beside Listening, Thinking, or Speaking stops that turn. The speaker goes quiet and the next wake phrase still works (D-021). Released as v0.5.2.
 - 2026-11-22 — Wake setup is back to the newline phrase list that heard Mini Arcane and Hey Mini. Boot no longer changes the CPU clock before the module UART is up (D-017). Released as v0.5.0.
 - 2026-11-22 — Home pages and Settings tabs follow the finger. Settings is an icon rail plus a detail page, in Jason's editor colors. Every control is saved in the Core S3 flash (D-018).
 - 2026-11-22 — Splash percent sits beside the bar and reads 100% when setup finishes. Monitor lines keep their debug text and gain a date and time. Speech is American MeloTTS. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. The module startup chime is off (D-017). Released as v0.4.0.
