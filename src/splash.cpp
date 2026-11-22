@@ -171,12 +171,25 @@ void Splash::draw(uint32_t elapsed) {
   if (nameT > 0.02f) {
     drawTracked("Tiny Arcane", cx, nameY, lerp565(kBg, kFg, nameT));
   }
+  if (t >= kIntroMs) {
+    canvas.setFont(&fonts::FreeSansBold9pt7b);
+    canvas.setTextColor(kGrey);
+    canvas.setTextDatum(middle_center);
+    canvas.drawString("Tap", cx, _h - 36);
+    canvas.setTextDatum(top_left);
+    canvas.setFont(&fonts::FreeSansBold12pt7b);
+  }
 
   canvas.fillRoundRect(barX, barY, barW, barH, 2, kTrack);
   const int fillW = (int)(barW * bar);
   if (fillW > 0) {
     canvas.fillRoundRect(barX, barY, fillW, barH, 2, kFg);
   }
+}
+
+void Splash::release() {
+  if (_ready) canvas.deleteSprite();
+  _ready = false;
 }
 
 void Splash::tick() {

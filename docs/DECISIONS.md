@@ -57,3 +57,19 @@ Stack for this firmware: PlatformIO espressif32 8.0.0, M5Unified 0.3.0, M5GFX 0.
 ## D-009 — How this repo uses RULES.md (2026-11-22)
 
 `RULES.md` still governs how we work: options before a build, a green light, small steps, and a decision in this file. The laptop packaging rules (Python, npm, the Mac data folder, dual page/prompt tools) do not apply to this firmware. A device change is checked by building, flashing, and looking at the panel.
+
+## D-010 — Home center stage (2026-11-22)
+
+After the splash, a tap opens the home stage. The default center look is Arcane's Rings: cyan, violet, and rose arcs with the same spin directions and the same idle, listen, think, and speak speeds. The other look is the Akita portrait, named Arcane. Plasma, Voice, Particles, and the rest of the laptop looks are not ported.
+
+Rings is the default. The settings screen that switches the two looks comes with the settings phase. Until then the firmware stays on Rings.
+
+Listen, think, and speak are states the device enters. They are not buttons. The only home control for now is Voice, in the top strip. Voice off holds Idle. Voice on holds Listen, until the voice phase can move the stage into Think and Speak.
+
+The Core S3 draws this as arcs on a sprite at 30 fps. That is within the ESP32-S3. The laptop's blur is a solid core glow here.
+
+## D-011 — Stay on while on battery (2026-11-22)
+
+The firmware does not sleep. On battery the AXP2101 was still cutting the rails when the system voltage dipped (USB from the laptop going idle, or the module pulling the cell down). The screen went black, USB dropped, and the side button was a cold boot, so the splash played again.
+
+After `M5.begin()` the firmware turns the PMIC watchdog off, refuses PMIC sleep, and sets the battery cutoff to 2.6 V. A dip browns the ESP32 out and it restarts. It does not latch the board off. A four-second hold of the side button still powers off. The first serial line after boot names the previous power-off cause.

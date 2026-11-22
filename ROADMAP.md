@@ -20,9 +20,14 @@ Animated splash only. No menu, no Wi-Fi, no model, no SD card required (D-004, D
 
 Flash with `pio run -t upload`. The grey-white Akita should settle, **Tiny Arcane** should fade in, and the bar should fill and stay full. The Module LLM does not need to be awake.
 
-## Phase 2 — Idle stage `[ ]`
+## Phase 2 — Home stage `[x]`
 
-Status strip, small Akita, one state cue for idle / listen / think / speak, three bottom touch zones. Still no model. Trimmed so the 320×240 panel stays responsive (D-002).
+Splash, then a tap. Home opens on Arcane's Rings look (D-010). Voice in the top strip switches Idle and Listen. Think and Speak use the same timings and show when the voice phase drives them. The Akita center look waits for settings. Still no model.
+
+- [x] Rings motion, colors, and phase speeds from Arcane
+- [x] Tap the finished splash to open home
+- [x] Voice toggle, battery, state word
+- [x] Confirm on a Core S3 panel. On battery the screen stays on (D-011).
 
 ## Phase 3 — Voice `[ ]`
 
@@ -46,10 +51,13 @@ Two or three Qwen packs on the module (D-007). The loaded model lives on the mod
 
 ## Releases
 
+- v0.2.0 — Home stage on Rings, and the panel stays on while running from the battery.
 - v0.1.0 — Boot splash on the Core S3: white/grey Akita, name, and loading bar.
 
 ## Changelog
 
+- 2026-11-22 — Phase 2 confirmed on the panel. Battery idle no longer latches the PMIC off (D-011). Released as v0.2.0.
+- 2026-11-22 — Phase 2 home stage: Rings center look, tap past the splash, Voice toggle.
 - 2026-11-22 — Phase 1 splash confirmed on the panel. Released as v0.1.0.
 - 2026-11-22 — Splash mark was drawn with RGB565 bytes reversed. Byte order corrected.
 - 2026-11-22 — Phase 1 splash firmware and this roadmap.

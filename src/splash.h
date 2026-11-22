@@ -7,6 +7,8 @@ class Splash {
  public:
   void begin();
   void tick();
+  bool done() const { return _held; }
+  void release();
 
  private:
   bool runStep(int step);
