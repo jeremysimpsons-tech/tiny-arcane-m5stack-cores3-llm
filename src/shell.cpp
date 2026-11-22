@@ -9,6 +9,7 @@
 #include "log.h"
 #include "settings.h"
 #include "theme.h"
+#include "voice.h"
 
 namespace {
 
@@ -42,6 +43,7 @@ float panelX = 0.f;
 float panelTarget = 0.f;
 
 bool tracking = false;
+bool stopArm = false;
 Axis axis = Axis::None;
 int originX = 0;
 int originY = 0;
@@ -265,6 +267,14 @@ void activateRow(int index, int row, int localX) {
   }
 }
 
+bool pressedStop(int x, int y) {
+  if (heldPhase == CenterPhase::Rest) return false;
+  if (place == Place::Settings) return chromeStopContains(x, y, heldPhase, (int)panelX);
+  const int ox = (int)(-page * (float)width);
+  if (chromeStopContains(x, y, heldPhase, ox)) return true;
+  return chromeStopContains(x, y, heldPhase, ox + width);
+}
+
 void tapAt(int x, int y) {
   if (place == Place::Settings) {
     if (x < kRail && y >= height - kBack) {
@@ -300,6 +310,12 @@ void tapAt(int x, int y) {
 }
 
 void onPress(int x, int y) {
+  if (pressedStop(x, y)) {
+    stopArm = true;
+    tracking = false;
+    return;
+  }
+  stopArm = false;
   tracking = true;
   axis = Axis::None;
   originX = x;
@@ -403,7 +419,11 @@ void shellTick(CenterPhase phase) {
   stage.setPhase(phase);
   const auto touch = M5.Touch.getDetail();
   if (touch.wasPressed()) onPress(touch.x, touch.y);
-  else if (tracking && touch.isPressed()) onMove(touch.x, touch.y);
+  else if (stopArm && touch.wasReleased()) {
+    stopArm = false;
+    voiceStop();
+    logLine("shell: stop");
+  } else if (tracking && touch.isPressed()) onMove(touch.x, touch.y);
   else if (tracking && touch.wasReleased()) onRelease(touch.x, touch.y);
   settleScrolls();
   animate();

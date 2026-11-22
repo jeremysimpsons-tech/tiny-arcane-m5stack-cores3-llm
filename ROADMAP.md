@@ -31,7 +31,7 @@ Splash, then a tap. Home opens on Arcane's Rings look (D-010). Voice in the top 
 
 ## Phase 3 — Voice `[x]`
 
-UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane, then Listening, Thinking, and Speaking (D-013, D-017). Model `qwen3-0.6B-ax630c`, or the factory 0.5B pack if that one is not installed (D-007). Speech is the American MeloTTS voice.
+UART to the module on Core S3 pins 18 and 17, the StackFlow wiring. Wake phrases are Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane, then Listening, Thinking, and Speaking (D-013, D-017). Model `qwen3-0.6B-ax630c`, or the factory 0.5B pack if that one is not installed (D-007). Speech is the American MeloTTS voice.
 
 - [x] UART and the module's wake, speech, model, and speech-output chain
 - [x] Strip and rings follow the turn
@@ -71,6 +71,8 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Changelog
 
+- 2026-11-22 — Wake phrases use the assistant's name: Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane (D-017).
+- 2026-11-22 — A square beside Listening, Thinking, or Speaking stops that turn. The speaker goes quiet and the next wake phrase still works (D-021).
 - 2026-11-22 — Wake setup is back to the newline phrase list that heard Mini Arcane and Hey Mini. Boot no longer changes the CPU clock before the module UART is up (D-017). Released as v0.5.0.
 - 2026-11-22 — Home pages and Settings tabs follow the finger. Settings is an icon rail plus a detail page, in Jason's editor colors. Every control is saved in the Core S3 flash (D-018).
 - 2026-11-22 — Splash percent sits beside the bar and reads 100% when setup finishes. Monitor lines keep their debug text and gain a date and time. Speech is American MeloTTS. Wake phrases are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. The module startup chime is off (D-017). Released as v0.4.0.

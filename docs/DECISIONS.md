@@ -112,7 +112,7 @@ The same debug lines stay in the monitor. Each one now starts with a date and ti
 
 Kokoro is not a speech pack for this AX630C module. That voice is built for the larger AX650. Speech output uses the American MeloTTS pack `melotts-en-us`. If that pack will not start, it tries `melotts-en-default`. The older fast single-speaker voice is no longer used.
 
-HELLO is replaced by five phrases: Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, and Hi Arcane. They are sent as one newline-separated list through the module library, which is the setup that heard them. A later JSON array with boost and threshold marks did not.
+HELLO is replaced by five phrases: Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane. The assistant's name is Tiny Arcane. They are sent as one newline-separated list through the module library, which is the setup that heard them. A later JSON array with boost and threshold marks did not.
 
 ## D-018 — Home pages and settings (2026-11-22)
 
@@ -129,3 +129,7 @@ Tiny Arcane does not speak its thinking. The laptop Arcane is the same, includin
 ## D-020 — Vision stays a separate mode (2026-11-22)
 
 The voice chain keeps two text models, one loaded at a time: `qwen3-0.6B` and the factory `qwen2.5-0.5B`. A vision-language model can answer text as well as a picture. The one M5 ships for this module's camera demo is InternVL 2.5 1B, through the vision unit, not the voice model. StackChan takes a Core S3 photo, sends that frame to a vision model, and speaks the description. That is a separate load from the always-on voice chain. There is no mixture-of-experts pack here that does pictures and conversation at the same time. Camera questions come later, as their own mode: unload the voice model, answer from the camera, then load the voice model again.
+
+## D-021 — Stop ends the current turn (2026-11-22)
+
+While Listening, Thinking, or Speaking, a square sits just to the right of that word. It is on every screen after the splash. A tap ends the turn and returns to idle. The next wake phrase still works. The tap tells the module to drop the playback queue and to pause, then resume, speech recognition, the model, and speech output. The microphone stays on.

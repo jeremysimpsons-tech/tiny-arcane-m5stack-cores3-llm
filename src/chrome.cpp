@@ -9,6 +9,9 @@ namespace {
 int battery = -1;
 bool charging = false;
 uint32_t readAt = 0;
+int statusWidth = 0;
+
+constexpr int kStrip = 30;
 
 const char* statusText(CenterPhase phase) {
   if (phase == CenterPhase::Listen) return "Listening...";
@@ -31,7 +34,14 @@ void chromeDraw(M5Canvas& canvas, CenterPhase phase, int width) {
   canvas.setTextDatum(middle_left);
   canvas.setTextColor(uiFg(), uiBg());
   const char* status = statusText(phase);
-  if (status[0] != '\0') canvas.drawString(status, 8, 16);
+  if (status[0] == '\0') {
+    statusWidth = 0;
+  } else {
+    canvas.drawString(status, 8, 16);
+    statusWidth = canvas.textWidth(status);
+    const int mark = 8 + statusWidth + 8;
+    canvas.fillRoundRect(mark, 10, 12, 12, 2, uiFg());
+  }
 
   char label[16];
   if (battery < 0) {
@@ -45,4 +55,11 @@ void chromeDraw(M5Canvas& canvas, CenterPhase phase, int width) {
   canvas.setTextDatum(middle_right);
   canvas.drawString(label, width - 8, 15);
   canvas.setTextDatum(middle_center);
+}
+
+bool chromeStopContains(int x, int y, CenterPhase phase, int originX) {
+  if (phase == CenterPhase::Rest || statusWidth <= 0) return false;
+  if (y < 0 || y >= kStrip) return false;
+  const int left = originX + 8 + statusWidth;
+  return x >= left && x < left + 28;
 }

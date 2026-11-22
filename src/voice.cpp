@@ -26,13 +26,17 @@ void finishBoot(bool ok) {
   g_boot.store(static_cast<uint8_t>(ok ? VoiceBoot::Ready : VoiceBoot::Failed));
   g_bootOk.store(ok ? 1 : 0);
   g_bootSettled.store(1);
-  logLine(ok ? "voice: ready. Say Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, or Hi Arcane"
+  logLine(ok ? "voice: ready. Say Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, or Hi Arcane"
              : "voice: setup stopped");
 }
 
 String g_kws;
 String g_asr;
 String g_llm;
+String g_audio;
+String g_tts;
+std::atomic<uint8_t> g_stop{0};
+bool g_quiet = false;
 uint32_t g_speakUntil = 0;
 uint32_t g_holdUntil = 0;
 int g_spoken = 0;
@@ -138,7 +142,8 @@ bool setupChain() {
   logLine("voice: reset done");
 
   markBoot(VoiceBoot::Audio, "voice: setting up audio");
-  if (g_module.audio.setup().isEmpty()) {
+  g_audio = g_module.audio.setup();
+  if (g_audio.isEmpty()) {
     logLine("voice: audio setup failed");
     return false;
   }
@@ -148,14 +153,14 @@ bool setupChain() {
   // Same call as the firmware that heard these phrases. The module splits this
   // list on newlines. A later JSON array with boost and threshold marks did not.
   m5_module_llm::ApiKwsSetupConfig_t kws;
-  kws.kws = "MINI ARCANE\nHEY MINI\nHI MINI\nHEY ARCANE\nHI ARCANE";
+  kws.kws = "TINY ARCANE\nHEY TINY\nHI TINY\nHEY ARCANE\nHI ARCANE";
   g_kws = g_module.kws.setup(kws, "kws_setup", "en_US");
   if (g_kws.isEmpty()) {
     logLine("voice: wake-word setup failed");
     return false;
   }
   logf("voice: wake words ready %s\n", g_kws.c_str());
-  logLine("voice: wake words are Mini Arcane, Hey Mini, Hi Mini, Hey Arcane, Hi Arcane");
+  logLine("voice: wake words are Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, Hi Arcane");
 
   markBoot(VoiceBoot::Speech, "voice: setting up speech to text");
   m5_module_llm::ApiAsrSetupConfig_t asr;
@@ -191,7 +196,8 @@ bool setupChain() {
   const uint32_t waits[] = {45000, 30000};
   for (int i = 0; i < 2; ++i) {
     logf("voice: trying speech %s\n", voices[i]);
-    if (!setupSpeechUnit("melotts", "melotts.setup", voices[i], waits[i]).isEmpty()) return true;
+    g_tts = setupSpeechUnit("melotts", "melotts.setup", voices[i], waits[i]);
+    if (!g_tts.isEmpty()) return true;
   }
   logLine("voice: speech output setup failed");
   return false;
@@ -238,6 +244,35 @@ void onLlm(const String& raw) {
   }
 }
 
+void sendBare(const String& workId, const char* action, const char* requestId) {
+  if (workId.isEmpty()) return;
+  JsonDocument doc;
+  doc["request_id"] = requestId;
+  doc["work_id"] = workId;
+  doc["action"] = action;
+  String cmd;
+  serializeJson(doc, cmd);
+  askUnit(cmd, requestId, 1200);
+}
+
+void cutTurn() {
+  g_quiet = true;
+  g_holdUntil = 0;
+  g_speakUntil = 0;
+  g_spoken = 0;
+  setPhase(CenterPhase::Rest);
+  logLine("voice: stop");
+  // Drop the speaker buffer first. This closes playback only. The microphone stays up.
+  sendBare(g_audio, "queue_play_stop", "audio_queue_stop");
+  sendBare(g_audio, "play_stop", "audio_play_stop");
+  sendBare(g_asr, "pause", "asr_pause");
+  sendBare(g_llm, "pause", "llm_pause");
+  sendBare(g_tts, "pause", "tts_pause");
+  sendBare(g_asr, "work", "asr_work");
+  sendBare(g_llm, "work", "llm_work");
+  sendBare(g_tts, "work", "tts_work");
+}
+
 bool isSpeech(const String& id, const String& object) {
   return sameUnit(id, g_asr) || object.startsWith("asr") || object.startsWith("whisper");
 }
@@ -258,11 +293,13 @@ void handle(const m5_module_llm::ResponseMsg_t& msg) {
   if (wake) {
     JsonDocument doc;
     if (!deserializeJson(doc, msg.raw_msg) && doc["data"].is<bool>() && !doc["data"].as<bool>()) return;
+    g_quiet = false;
     g_speakUntil = 0;
     g_spoken = 0;
     setPhase(CenterPhase::Listen);
     return;
   }
+  if (g_quiet) return;
   if (speech) {
     onAsr(msg.raw_msg);
     return;
@@ -296,6 +333,7 @@ void voiceTask(void*) {
 
   uint32_t nextBeat = millis() + 20000;
   for (;;) {
+    if (g_stop.exchange(0)) cutTurn();
     g_module.update();
     for (auto& msg : g_module.msg.responseMsgList) handle(msg);
     g_module.msg.responseMsgList.clear();
@@ -317,6 +355,8 @@ void voiceTask(void*) {
 void voiceStart() {
   xTaskCreatePinnedToCore(voiceTask, "voice", 24576, nullptr, 1, nullptr, 0);
 }
+
+void voiceStop() { g_stop.store(1); }
 
 CenterPhase voicePhase() {
   return static_cast<CenterPhase>(g_phase.load());

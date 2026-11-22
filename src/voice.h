@@ -22,5 +22,6 @@ struct VoiceBootInfo {
 };
 
 void voiceStart();
+void voiceStop();
 CenterPhase voicePhase();
 VoiceBootInfo voiceBoot();
