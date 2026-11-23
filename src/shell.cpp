@@ -22,6 +22,9 @@ constexpr int kBack = 36;
 constexpr int kIcon = 56;
 constexpr int kRow = 42;
 constexpr int kTabs = 4;
+constexpr int kAppCols = 3;
+constexpr int kAppRows = 2;
+constexpr int kGearRadius = 22;
 
 M5Canvas canvas(&M5.Display);
 Stage stage;
@@ -51,6 +54,9 @@ float grabPage = 0.f;
 float grabTab = 0.f;
 float grabRail = 0.f;
 float grabDetail = 0.f;
+int lastX = 0;
+int lastY = 0;
+uint32_t stillMs = 0;
 
 float clampf(float value, float low, float high) {
   if (value < low) return low;
@@ -123,23 +129,71 @@ void drawGlyph(int index, int cx, int cy, uint16_t color) {
   }
 }
 
-void paintAppIcon(int x, int y) {
-  canvas.fillRoundRect(x, y, 52, 52, 14, uiElevated());
-  canvas.drawRoundRect(x, y, 52, 52, 14, uiLine());
-  drawGlyph(2, x + 26, y + 26, uiAccent());
+struct AppSpot {
+  int left;
+  int top;
+  int w;
+  int h;
+  int cx;
+  int cy;
+  int labelY;
+};
+
+// Six places: three across, two down. Settings is the first.
+AppSpot appSpot(int index) {
+  const int cellW = width / kAppCols;
+  const int cellH = (height - kChrome) / kAppRows;
+  const int col = index % kAppCols;
+  const int row = index / kAppCols;
+  AppSpot spot;
+  spot.left = col * cellW;
+  spot.top = kChrome + row * cellH;
+  spot.w = cellW;
+  spot.h = cellH;
+  spot.cx = spot.left + cellW / 2;
+  constexpr int label = 16;
+  constexpr int gap = 10;
+  const int block = kGearRadius * 2 + gap + label;
+  const int blockTop = spot.top + (cellH - block) / 2;
+  spot.cy = blockTop + kGearRadius;
+  spot.labelY = spot.cy + kGearRadius + gap + label / 2;
+  return spot;
+}
+
+void drawGear(int cx, int cy, int radius, uint16_t color) {
+  constexpr int teeth = 8;
+  constexpr float pi = 3.1415926f;
+  const float inner = radius * 0.58f;
+  const float body = radius * 0.66f;
+  const float spread = pi / teeth * 0.70f;
+  for (int i = 0; i < teeth; ++i) {
+    const float a = (i * 2.f * pi) / teeth - pi / 2.f;
+    const float l = a - spread;
+    const float r = a + spread;
+    const int x1 = cx + (int)lroundf(cosf(l) * inner);
+    const int y1 = cy + (int)lroundf(sinf(l) * inner);
+    const int x2 = cx + (int)lroundf(cosf(r) * inner);
+    const int y2 = cy + (int)lroundf(sinf(r) * inner);
+    const int x3 = cx + (int)lroundf(cosf(a - spread * 0.42f) * radius);
+    const int y3 = cy + (int)lroundf(sinf(a - spread * 0.42f) * radius);
+    const int x4 = cx + (int)lroundf(cosf(a + spread * 0.42f) * radius);
+    const int y4 = cy + (int)lroundf(sinf(a + spread * 0.42f) * radius);
+    canvas.fillTriangle(x1, y1, x3, y3, x4, y4, color);
+    canvas.fillTriangle(x1, y1, x2, y2, x4, y4, color);
+  }
+  canvas.fillCircle(cx, cy, (int)body, color);
+  canvas.fillCircle(cx, cy, radius / 4, uiBg());
 }
 
 void drawApps() {
   canvas.fillScreen(uiBg());
   chromeDraw(canvas, heldPhase, width);
-  const int cellW = width / 3;
-  const int iconX = cellW / 2 - 26;
-  const int iconY = kChrome + 18;
-  paintAppIcon(iconX, iconY);
+  const AppSpot spot = appSpot(0);
+  drawGear(spot.cx, spot.cy, kGearRadius, uiFg());
   canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_center);
   canvas.setTextColor(uiFg(), uiBg());
-  canvas.drawString("Settings", cellW / 2, iconY + 52 + 14);
+  canvas.drawString("Settings", spot.cx, spot.labelY);
 }
 
 void presentHome() {
@@ -416,10 +470,8 @@ void tapAt(int x, int y) {
     return;
   }
   if (page < 0.5f) return;
-  const int cellW = width / 3;
-  const int iconX = cellW / 2 - 26;
-  const int iconY = kChrome + 18;
-  if (x >= iconX && x < iconX + 52 && y >= iconY && y < iconY + 78) {
+  const AppSpot spot = appSpot(0);
+  if (x >= spot.left && x < spot.left + spot.w && y >= spot.top && y < spot.top + spot.h) {
     place = Place::Settings;
     panelX = (float)width;
     panelTarget = 0.f;
@@ -537,13 +589,37 @@ void shellTick(CenterPhase phase) {
   heldPhase = phase;
   stage.setPhase(phase);
   const auto touch = M5.Touch.getDetail();
-  if (touch.wasPressed()) onPress(touch.x, touch.y);
-  else if (stopArm && touch.wasReleased()) {
-    stopArm = false;
-    voiceStop();
-    logLine("shell: stop");
-  } else if (tracking && touch.isPressed()) onMove(touch.x, touch.y);
-  else if (tracking && touch.wasReleased()) onRelease(touch.x, touch.y);
+  const bool down = touch.isPressed();
+  const bool pressed = touch.wasPressed();
+  const bool released = touch.wasReleased();
+  // A press and a release can land in one sample while a frame is drawing.
+  // Handle both, or the gesture stays open and later taps do nothing.
+  if (pressed) {
+    lastX = touch.x;
+    lastY = touch.y;
+    stillMs = millis();
+    onPress(touch.x, touch.y);
+  }
+  if (released) {
+    if (stopArm) {
+      stopArm = false;
+      voiceStop();
+      logLine("shell: stop");
+    } else if (tracking) {
+      onRelease(touch.x, touch.y);
+    }
+  } else if (tracking && down) {
+    if (touch.x != lastX || touch.y != lastY) {
+      lastX = touch.x;
+      lastY = touch.y;
+      stillMs = millis();
+    }
+    onMove(touch.x, touch.y);
+    // A stuck finger report keeps the same point and blocks every tap.
+    if (static_cast<int32_t>(millis() - stillMs) > 600) onRelease(lastX, lastY);
+  } else if (tracking && !pressed) {
+    onRelease(lastX, lastY);
+  }
   settleScrolls();
   animate();
 

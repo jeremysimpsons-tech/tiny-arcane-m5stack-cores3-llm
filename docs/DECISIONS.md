@@ -169,3 +169,9 @@ Only the selected Whisper is loaded. Speech activity detection starts at the wak
 A follow-up is sent with the questions and spoken answers so far, so "When did she die?" can refer to the person just named. The text models on this module attend to 128 tokens. The Core S3 counts words as a stand-in for tokens. When the next prompt would use about 80% of that window, Listening pauses, the strip shows Thinking, and the model is asked for 5 to 10 words. Those words replace the older turns. They are not spoken. The question that was waiting is then asked, and Listening opens again after the answer.
 
 Stop, a silent listen window, and a new wake phrase each forget the conversation.
+
+## D-027 — Home icons and a gesture that ends (2026-11-23)
+
+The home Settings mark is a gear, drawn on the page with no tile behind it. It is sized for six apps, three across and two down, with space between them. The label under it stays the same size.
+
+A tab swipe can miss its finger-up while the screen is drawing. The gesture then stays open and taps do nothing until the touch chip gives up. A press and a release in the same sample are both handled. A report that sits on one point, or a finger that is already up, ends the gesture.
