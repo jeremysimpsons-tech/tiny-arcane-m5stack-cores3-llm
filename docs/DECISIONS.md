@@ -152,14 +152,20 @@ Volume was a number on the right of the row. A tap on that number only raised it
 
 A voice, Whisper size, or text model change loads on the module while the screen stays on Settings. A bar at the bottom of that screen fills until the pack is ready, then shows Ready. The module does not report a real percentage, so the bar advances over the usual load time and completes when the pack answers.
 
-## D-023 — Four seconds to ask (2026-11-22)
+## D-023 — Listen, then a follow-up (2026-11-23)
 
-After Hi, the strip stays on Listening for 4 seconds. That is how long the question has to start. If nothing is heard, the strip returns to idle and speech-to-text is paused, so a later noise is not answered. The next wake opens it again.
+Settings, Voice, Listen is how long the strip stays on Listening. The default is 5 seconds, and the range is 3 to 15. It is used after Hi, for the first question, and again after every spoken answer, so a follow-up does not need a wake phrase. Silence, or Stop, returns to idle, pauses speech-to-text, and forgets the conversation. The next wake opens a new one.
 
-Each update from the recognizer is the whole phrase so far. The firmware keeps the latest phrase and sends that. A phrase that is only hi, hey, hello, ah, oh, uh, um, or hmm is not sent to the model. If the 4 seconds are still open, listening continues. Once the question has started, a short pause ends it the way the module already does, about a second of silence. Whisper, which writes the phrase after the question ends, is D-024.
+Each update from the recognizer is the whole phrase so far. The firmware keeps the latest phrase and sends that, with the conversation so far in front of it (D-026). A phrase that is only hi, hey, hello, ah, oh, uh, um, or hmm is not sent to the model. If the listen time is still open, listening continues. Once the question has started, a short pause ends it the way the module already does, about a second of silence. Whisper, which writes the phrase after the question ends, is D-024.
 
 ## D-024 — Whisper recognizer (2026-11-22)
 
 The streaming recognizer turned a clear "what is 1+1" into "what's wonderst one". Settings, Models lists three Whisper sizes under the two text models. Whisper small is the default. Base and tiny are the lighter choices. A change is loaded when the device is idle, so the next wake uses it.
 
-Only the selected Whisper is loaded. Speech activity detection starts at the wake word, then tells the firmware that the question has started, so the 4 second silence limit does not cut it off while Whisper is still writing the phrase. A result that is only silence is not sent to the model. Listening stays open for another try. If that pack is missing, the firmware tries the other two, then the streaming recognizer. The wake phrases, the selected voice, and the 4 second wait stay as they are.
+Only the selected Whisper is loaded. Speech activity detection starts at the wake word, then tells the firmware that the question has started, so the listen wait does not cut it off while Whisper is still writing the phrase. A result that is only silence is not sent to the model. Listening stays open for another try. If that pack is missing, the firmware tries the other two, then the streaming recognizer. The wake phrases, the selected voice, and the listen wait stay as they are.
+
+## D-026 — Remember the conversation until it is full (2026-11-23)
+
+A follow-up is sent with the questions and spoken answers so far, so "When did she die?" can refer to the person just named. The text models on this module attend to 128 tokens. The Core S3 counts words as a stand-in for tokens. When the next prompt would use about 80% of that window, Listening pauses, the strip shows Thinking, and the model is asked for 5 to 10 words. Those words replace the older turns. They are not spoken. The question that was waiting is then asked, and Listening opens again after the answer.
+
+Stop, a silent listen window, and a new wake phrase each forget the conversation.

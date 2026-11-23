@@ -57,14 +57,28 @@ int g_appliedVolume = -1;
 String g_heard;
 bool g_ask = false;
 bool g_greet = false;
-// After Hi, stay on Listening this long for the question to start.
+// After Hi, and again after each answer, stay on Listening for the saved wait.
 bool g_holdListen = false;
+bool g_follow = false;
 uint32_t g_listenUntil = 0;
 uint32_t g_decodeUntil = 0;
 bool g_heardSpeech = false;
 uint8_t g_relisten = 0;
-constexpr uint32_t kQuestionWaitMs = 4000;
 constexpr uint32_t kDecodeWaitMs = 8000;
+// Both text packs on this module attend to 128 tokens. 80% is the point
+// where the conversation is compressed before the next question.
+constexpr int kContextTokens = 128;
+constexpr int kCompressAt = (kContextTokens * 80) / 100;
+constexpr int kSystemTokens = 16;
+constexpr int kSummaryWords = 10;
+// 0 idle, 1 answering the user, 2 compressing the conversation.
+uint8_t g_modelJob = 0;
+bool g_resumeQuestion = false;
+String g_history;
+String g_pendingQuestion;
+String g_lastUser;
+
+uint32_t listenMs() { return (uint32_t)settingsListenSeconds() * 1000u; }
 SpeechHear g_loadedHear = SpeechHear::Small;
 bool g_hearWhisper = false;
 bool g_hearFailed = false;
@@ -623,6 +637,120 @@ bool fillerPhrase(const String& text) {
          words == "hi" || words == "hey" || words == "hello";
 }
 
+int estimateTokens(const String& text) {
+  int words = 0;
+  bool inWord = false;
+  for (unsigned i = 0; i < text.length(); ++i) {
+    const char c = text[i];
+    const bool word = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    if (word && !inWord) words++;
+    inWord = word;
+  }
+  return words + words / 4 + 1;
+}
+
+String firstWords(const String& text, int maxWords) {
+  String out;
+  int words = 0;
+  bool inWord = false;
+  for (unsigned i = 0; i < text.length(); ++i) {
+    const char c = text[i];
+    const bool gap = c == ' ' || c == '\n' || c == '\r' || c == '\t';
+    if (!gap) {
+      if (!inWord) {
+        words++;
+        if (words > maxWords) break;
+        if (out.length()) out += ' ';
+      }
+      inWord = true;
+      out += c;
+    } else {
+      inWord = false;
+    }
+  }
+  return out;
+}
+
+void forgetConversation() {
+  g_modelJob = 0;
+  g_resumeQuestion = false;
+  g_pendingQuestion = "";
+  g_lastUser = "";
+  if (g_history.isEmpty()) return;
+  g_history = "";
+  logLine("voice: conversation cleared");
+}
+
+void rememberTurn(const String& user, const String& answer) {
+  if (user.isEmpty() || answer.isEmpty()) return;
+  g_history += "User: ";
+  g_history += user;
+  g_history += "\nArcane: ";
+  g_history += answer;
+  g_history += "\n";
+  if (g_history.length() > 600) g_history = g_history.substring(g_history.length() - 600);
+}
+
+int promptTokens(const String& question) {
+  return kSystemTokens + estimateTokens(g_history) + estimateTokens(question) + 8;
+}
+
+void trimHistoryForSummary() {
+  while (estimateTokens(g_history) > 60 && g_history.length() > 40) {
+    const int nl = g_history.indexOf('\n');
+    if (nl < 0) {
+      g_history = g_history.substring(g_history.length() / 2);
+      break;
+    }
+    g_history = g_history.substring(nl + 1);
+  }
+}
+
+void sendQuestion(const String& question) {
+  g_lastUser = question;
+  String prompt;
+  if (!g_history.isEmpty()) {
+    prompt = g_history;
+    if (!prompt.endsWith("\n")) prompt += "\n";
+  }
+  prompt += "User: ";
+  prompt += question;
+  prompt += "\n /no_think";
+  logf("voice: heard %s\n", question.c_str());
+  g_raw = "";
+  g_modelJob = 1;
+  g_module.llm.inference(g_llm, prompt);
+  setPhase(CenterPhase::Think);
+}
+
+void askQuestion(const String& question) {
+  if (question.isEmpty()) return;
+  if (!g_history.isEmpty() && promptTokens(question) >= kCompressAt) {
+    trimHistoryForSummary();
+    g_pendingQuestion = question;
+    g_resumeQuestion = false;
+    g_modelJob = 2;
+    String job = "Summarize the conversation in 5 to 10 words:\n";
+    job += g_history;
+    job += "\n /no_think";
+    logLine("voice: compressing the conversation");
+    g_raw = "";
+    g_module.llm.inference(g_llm, job);
+    setPhase(CenterPhase::Think);
+    return;
+  }
+  sendQuestion(question);
+}
+
+void armFollow() {
+  g_follow = true;
+  g_holdListen = true;
+  g_relisten = 0;
+  g_heardSpeech = false;
+  g_decodeUntil = 0;
+  g_listenUntil = (g_speakUntil ? g_speakUntil : millis()) + listenMs();
+}
+
 void listenAgain() {
   g_heard = "";
   g_ask = false;
@@ -655,15 +783,16 @@ void onAsr(const String& raw) {
     if (g_heard.length()) logf("voice: ignored %s\n", g_heard.c_str());
     if (g_holdListen && g_relisten < 2) {
       g_relisten++;
-      g_listenUntil = millis() + kQuestionWaitMs;
+      g_listenUntil = millis() + listenMs();
       listenAgain();
-      logLine("voice: listening for the question");
+      logLine(g_follow ? "voice: listening to continue" : "voice: listening for the question");
       return;
     }
-    g_holdListen = false;
-    g_listenUntil = 0;
+    // The main loop closes this window, pauses recognition, and forgets the topic.
     g_heard = "";
-    setPhase(CenterPhase::Rest);
+    g_heardSpeech = false;
+    g_decodeUntil = 0;
+    g_listenUntil = millis() - 1;
     return;
   }
   if (g_heard.length() > 160) g_heard = g_heard.substring(0, 160);
@@ -690,6 +819,21 @@ void onLlm(const String& raw) {
     setPhase(CenterPhase::Think);
   }
   if (!finish) return;
+  if (g_modelJob == 2) {
+    const String summary = firstWords(spokenAnswer(g_raw), kSummaryWords);
+    g_raw = "";
+    g_modelJob = 0;
+    if (summary.isEmpty()) g_history = "";
+    else g_history = "Earlier: " + summary + "\n";
+    logf("voice: conversation is now %s\n", summary.length() ? summary.c_str() : "(cleared)");
+    g_resumeQuestion = !g_pendingQuestion.isEmpty();
+    return;
+  }
+  if (g_modelJob != 1) {
+    g_raw = "";
+    return;
+  }
+  g_modelJob = 0;
   g_answer = spokenAnswer(g_raw);
   g_raw = "";
   g_haveAnswer = true;
@@ -715,10 +859,12 @@ void cutTurn() {
   g_decodeUntil = 0;
   g_heardSpeech = false;
   g_relisten = 0;
+  g_follow = false;
   g_preview.store(0);
   dropReply();
   g_heard = "";
   g_ask = false;
+  forgetConversation();
   setPhase(CenterPhase::Rest);
   logLine("voice: stop");
   // Drop the speaker buffer. Pause speech-to-text so a noise is not taken as the
@@ -766,11 +912,13 @@ void handle(const m5_module_llm::ResponseMsg_t& msg) {
   if (wake) {
     JsonDocument doc;
     if (!deserializeJson(doc, msg.raw_msg) && doc["data"].is<bool>() && !doc["data"].as<bool>()) return;
+    forgetConversation();
     g_quiet = false;
     g_speakUntil = 0;
     dropReply();
     g_heard = "";
     g_ask = false;
+    g_follow = false;
     g_greet = true;
     g_holdListen = true;
     g_listenUntil = 0;
@@ -819,25 +967,34 @@ void voiceTask(void*) {
     if (g_stop.exchange(0)) cutTurn();
     const int volume = settingsVolume();
     if (volume != g_appliedVolume) applyVolume(volume);
-    if (g_haveAnswer) {
+    if (g_resumeQuestion) {
+      g_resumeQuestion = false;
+      const String question = g_pendingQuestion;
+      g_pendingQuestion = "";
+      sendQuestion(question);
+    } else if (g_haveAnswer) {
       g_haveAnswer = false;
       const String text = g_answer;
       g_answer = "";
-      if (!g_quiet) say(text, false);
-      else finishQuiet();
+      if (!g_quiet) {
+        say(text, false);
+        if (!text.isEmpty() && g_phase.load() == static_cast<uint8_t>(CenterPhase::Speak)) {
+          rememberTurn(g_lastUser, text);
+          armFollow();
+        }
+      } else {
+        finishQuiet();
+      }
     } else if (g_greet) {
       g_greet = false;
+      g_follow = false;
       say("Hi.", false);
-      g_listenUntil = (g_speakUntil ? g_speakUntil : millis()) + kQuestionWaitMs;
+      g_listenUntil = (g_speakUntil ? g_speakUntil : millis()) + listenMs();
     } else if (g_ask) {
       g_ask = false;
-      String prompt = g_heard;
+      const String question = g_heard;
       g_heard = "";
-      logf("voice: heard %s\n", prompt.c_str());
-      prompt += " /no_think";
-      g_raw = "";
-      g_module.llm.inference(g_llm, prompt);
-      setPhase(CenterPhase::Think);
+      askQuestion(question);
     } else if (g_preview.load() && idle()) {
       g_preview.store(0);
       say("Hi. This is Tiny Arcane.", true);
@@ -856,13 +1013,13 @@ void voiceTask(void*) {
       g_speakUntil = 0;
       if (g_phase.load() == static_cast<uint8_t>(CenterPhase::Speak)) {
         if (g_holdListen) {
-          if (!g_listenUntil) g_listenUntil = millis() + kQuestionWaitMs;
+          if (!g_listenUntil) g_listenUntil = millis() + listenMs();
           if (g_vad.isEmpty() && g_hearWhisper) {
             g_heardSpeech = true;
             g_decodeUntil = g_listenUntil + kDecodeWaitMs;
           }
           setPhase(CenterPhase::Listen);
-          logLine("voice: listening for the question");
+          logLine(g_follow ? "voice: listening to continue" : "voice: listening for the question");
         } else {
           setPhase(CenterPhase::Rest);
         }
@@ -874,13 +1031,16 @@ void voiceTask(void*) {
       const bool decodeMissed = g_heardSpeech && g_decodeUntil &&
                                 static_cast<int32_t>(millis() - g_decodeUntil) >= 0;
       if (startMissed || decodeMissed) {
+        const bool continuing = g_follow;
         g_holdListen = false;
+        g_follow = false;
         g_listenUntil = 0;
         g_decodeUntil = 0;
         g_heardSpeech = false;
+        forgetConversation();
         sendBare(g_asr, "pause", "asr_pause");
         setPhase(CenterPhase::Rest);
-        logLine("voice: no question");
+        logLine(continuing ? "voice: follow-up ended" : "voice: no question");
       }
     }
     if (g_phase.load() == static_cast<uint8_t>(CenterPhase::Rest) &&

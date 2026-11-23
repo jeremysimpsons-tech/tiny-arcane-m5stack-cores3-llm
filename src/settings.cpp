@@ -15,6 +15,7 @@ bool open = false;
 bool uartUp = false;
 std::atomic<uint8_t> publishedVoice{0};
 std::atomic<uint8_t> publishedVolume{40};
+std::atomic<uint8_t> publishedListen{5};
 std::atomic<uint8_t> publishedModel{0};
 std::atomic<uint8_t> publishedHear{0};
 std::atomic<uint8_t> voiceEpoch{0};
@@ -34,6 +35,7 @@ void ensure() {
   const uint8_t voice = prefs.getUChar("voice", 0);
   publishedVoice.store(voice > 3 ? 0 : voice);
   publishedVolume.store((uint8_t)clampInt((int)prefs.getUChar("volume", 40), 0, 100));
+  publishedListen.store((uint8_t)clampInt((int)prefs.getUChar("wait", 5), 3, 15));
   publishedModel.store(prefs.getUChar("model", 0) == 0 ? 0 : 1);
   const uint8_t hear = prefs.getUChar("hear", 0);
   publishedHear.store(hear > 2 ? 0 : hear);
@@ -63,10 +65,10 @@ void settingsBegin() {
   // Leave the boot clock and the radios alone. Changing the CPU clock before
   // the module UART is up is the boot difference from the firmware that heard
   // the wake phrases. A later tap on Speed or Stealth still applies that choice.
-  logf("settings: theme %s brightness %d cpu saved %d (boot clock left alone) stealth %s voice %s model %s hear %s\n",
+  logf("settings: theme %s brightness %d cpu saved %d (boot clock left alone) stealth %s voice %s model %s hear %s listen %d\n",
        settingsTheme() == Theme::Light ? "light" : "dark", brightness, settingsCpuMhz(),
        settingsStealth() ? "saved on, radios left on" : "off", settingsVoiceName(settingsVoice()),
-       settingsModelName(settingsModel()), settingsHearName(settingsHear()));
+       settingsModelName(settingsModel()), settingsHearName(settingsHear()), settingsListenSeconds());
 }
 
 Theme settingsTheme() {
@@ -140,6 +142,19 @@ void settingsSetVolume(int volume) {
   prefs.putUChar("volume", (uint8_t)volume);
   publishedVolume.store((uint8_t)volume);
   logf("settings: volume %d\n", volume);
+}
+
+int settingsListenSeconds() {
+  ensure();
+  return publishedListen.load();
+}
+
+void settingsSetListenSeconds(int seconds) {
+  ensure();
+  seconds = clampInt(seconds, 3, 15);
+  prefs.putUChar("wait", (uint8_t)seconds);
+  publishedListen.store((uint8_t)seconds);
+  logf("settings: listen %d\n", seconds);
 }
 
 SpeechVoice settingsVoice() {

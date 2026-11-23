@@ -37,6 +37,9 @@ void settingsSetStealth(bool on);
 int settingsVolume();
 void settingsSetVolume(int volume);
 
+int settingsListenSeconds();
+void settingsSetListenSeconds(int seconds);
+
 SpeechVoice settingsVoice();
 void settingsSetVoice(SpeechVoice voice);
 uint8_t settingsVoiceEpoch();

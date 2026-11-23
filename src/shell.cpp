@@ -71,7 +71,7 @@ int railView() { return height - kChrome - kBack; }
 
 int rowCount(int index) {
   if (index == 0) return 3;
-  if (index == 1) return 6;
+  if (index == 1) return 7;
   if (index == 2) return 2;
   return 5;
 }
@@ -197,6 +197,13 @@ void drawDetail(int index, int x0, int scroll) {
         accent = true;
         stepper = true;
       } else if (row == 5) {
+        name = "Listen";
+        static char listen[8];
+        snprintf(listen, sizeof(listen), "%d s", settingsListenSeconds());
+        value = listen;
+        accent = true;
+        stepper = true;
+      } else if (row == 6) {
         name = "Test";
         value = "Play";
         accent = true;
@@ -360,7 +367,8 @@ void activateRow(int index, int row, int localX) {
     else if (row == 2) settingsSetRings(!settingsRings());
   } else if (index == 1) {
     if (row == 4 && step) settingsSetVolume(settingsVolume() + (step > 0 ? 10 : -10));
-    else if (row == 5) voicePreview();
+    else if (row == 5 && step) settingsSetListenSeconds(settingsListenSeconds() + step);
+    else if (row == 6) voicePreview();
     else if (row >= 0 && row <= 3) settingsSetVoice(voiceRow(row));
   } else if (index == 2) {
     if (row == 0) settingsSetCpuMhz(settingsCpuMhz() >= 200 ? 160 : 240);

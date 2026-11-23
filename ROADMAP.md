@@ -50,6 +50,7 @@ Rings stay page one. Swipe to an icon page, six apps at most, Settings first (D-
 - [x] Voice, volume, and the model pick change what the module is running
 - [ ] Phone page for typing
 - [x] Spoken replies skip the thinking block
+- [x] After an answer, Listening stays open and the conversation is kept until silence, Stop, or a new wake
 - [ ] The thoughts stay available on a screen
 
 ## Phase 6 — iPhone window `[ ]`
@@ -62,6 +63,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Releases
 
+- v0.7.0 — After Hi and after each answer, Listening stays open for a saved wait. A follow-up keeps the conversation until silence, Stop, or a new wake.
 - v0.6.0 — Settings chooses the English voice, the speaker level, and which Whisper and text model are loaded. The speaker says the answer only. Test plays the selected voice.
 - v0.5.2 — Wake phrases are Tiny Arcane, Hey Tiny, Hi Tiny, Hey Arcane, and Hi Arcane. A square beside the status stops the turn.
 - v0.5.1 — Opening Settings no longer flashes the home page while the panel slides in.
@@ -75,6 +77,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Changelog
 
+- 2026-11-23 — After Hi and after each answer, Listening stays open for the saved wait, 5 seconds by default. A follow-up keeps the conversation. At about 80% of the 128-token window the model keeps a few words and continues. Silence, Stop, or a new wake forgets it (D-023, D-026). Released as v0.7.0.
 - 2026-11-22 — Speaker volume uses the audio unit's playback setup. The old command was rejected, and a voice change that cannot unload keeps the voice that is still loaded (D-022). Released as v0.6.0.
 - 2026-11-22 — Volume and brightness have minus and plus. Settings shows a bar while a voice or model pack loads (D-025). Released as v0.6.0.
 - 2026-11-22 — A voice change loads while idle, so the wake greeting is not held for the pack. Plus and equals are spoken as words (D-022). Released as v0.6.0.
