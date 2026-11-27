@@ -10,15 +10,17 @@
 #include "settings.h"
 #include "theme.h"
 #include "voice.h"
+#include "wifi_ui.h"
 
 namespace {
 
-enum class Place : uint8_t { Rings, Apps, Settings };
+enum class Place : uint8_t { Rings, Apps, Settings, Wifi };
 enum class Axis : uint8_t { None, Horizontal, Vertical };
 
 constexpr int kChrome = 30;
 constexpr int kRail = 58;
 constexpr int kBack = 36;
+constexpr int kDock = 44;
 constexpr int kIcon = 56;
 constexpr int kRow = 42;
 constexpr int kTabs = 4;
@@ -46,6 +48,7 @@ float panelX = 0.f;
 float panelTarget = 0.f;
 
 bool tracking = false;
+bool gestureUsed = false;
 bool stopArm = false;
 Axis axis = Axis::None;
 int originX = 0;
@@ -89,12 +92,18 @@ SpeechVoice voiceRow(int row) {
   return SpeechVoice::American;
 }
 
+int pillRight() { return detailW() - 18; }
+
 int stepHit(int localX) {
-  const int minus = detailW() - 96;
-  const int plus = detailW() - 22;
-  if (localX >= plus - 22) return 1;
-  if (localX >= minus - 22 && localX < plus - 22) return -1;
+  const int right = pillRight();
+  if (localX >= right - 36 && localX < right) return 1;
+  if (localX >= right - 88 && localX < right - 52) return -1;
   return 0;
+}
+
+bool valueHit(int localX) {
+  const int right = pillRight();
+  return localX >= right - 86 && localX < right;
 }
 
 float scrollMax(int pixels, int view) {
@@ -142,7 +151,7 @@ struct AppSpot {
 // Six places: three across, two down. Settings is the first.
 AppSpot appSpot(int index) {
   const int cellW = width / kAppCols;
-  const int cellH = (height - kChrome) / kAppRows;
+  const int cellH = (height - kChrome - kDock) / kAppRows;
   const int col = index % kAppCols;
   const int row = index / kAppCols;
   AppSpot spot;
@@ -185,16 +194,50 @@ void drawGear(int cx, int cy, int radius, uint16_t color) {
   canvas.fillCircle(cx, cy, radius / 4, uiBg());
 }
 
+void drawWifiMark(int cx, int cy, uint16_t color) {
+  canvas.fillCircle(cx, cy + 8, 3, color);
+  canvas.drawArc(cx, cy + 8, 8, 11, 225, 315, color);
+  canvas.drawArc(cx, cy + 8, 13, 16, 225, 315, color);
+  canvas.drawArc(cx, cy + 8, 18, 21, 225, 315, color);
+}
+
 void drawApps() {
   canvas.fillScreen(uiBg());
   chromeDraw(canvas, heldPhase, width);
-  const AppSpot spot = appSpot(0);
-  drawGear(spot.cx, spot.cy, kGearRadius, uiFg());
   canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_center);
   canvas.setTextColor(uiFg(), uiBg());
-  canvas.drawString("Settings", spot.cx, spot.labelY);
+  const char* names[] = {"Settings", "Wi-Fi"};
+  for (int i = 0; i < 2; ++i) {
+    const AppSpot spot = appSpot(i);
+    if (i == 0) drawGear(spot.cx, spot.cy, kGearRadius, uiFg());
+    else drawWifiMark(spot.cx, spot.cy, uiFg());
+    canvas.drawString(names[i], spot.cx, spot.labelY);
+  }
+  const int bw = 96;
+  const int bh = 32;
+  const int bx = (width - bw) / 2;
+  const int by = height - kDock + (kDock - bh) / 2;
+  canvas.fillRoundRect(bx, by, bw, bh, 10, uiElevated());
+  canvas.drawRoundRect(bx, by, bw, bh, 10, uiAccent());
+  canvas.setTextColor(uiAccent(), uiElevated());
+  canvas.drawString("Home", width / 2, by + bh / 2);
 }
+
+bool homeContains(int x, int y) {
+  const int bw = 96;
+  const int bh = 32;
+  const int bx = (width - bw) / 2;
+  const int by = height - kDock + (kDock - bh) / 2;
+  return x >= bx && x < bx + bw && y >= by && y < by + bh;
+}
+
+bool iconContains(const AppSpot& spot, int x, int y) {
+  if (x < spot.cx - 46 || x >= spot.cx + 46) return false;
+  return y >= spot.cy - kGearRadius - 4 && y < spot.labelY + 12;
+}
+
+void drawPhoneCard();
 
 void presentHome() {
   const int ox = (int)(-page * (float)width);
@@ -206,6 +249,31 @@ void presentHome() {
     drawApps();
     canvas.pushSprite(ox + width, 0);
   }
+  if (page < 0.2f && voicePhoneTurn().active) drawPhoneCard();
+}
+
+void drawPhoneCard() {
+  const PhoneTurn turn = voicePhoneTurn();
+  if (!turn.active) return;
+  const int x = 12;
+  const int y = 148;
+  const int w = width - 24;
+  const int h = 78;
+  M5.Display.fillRoundRect(x, y, w, h, 12, uiElevated());
+  M5.Display.drawRoundRect(x, y, w, h, 12, uiLine());
+  M5.Display.setFont(&fonts::FreeSansBold9pt7b);
+  M5.Display.setTextDatum(top_left);
+  M5.Display.setTextColor(uiGrey(), uiElevated());
+  const char* title = "Phone";
+  if (turn.phase[0] == 't') title = "Thinking";
+  else if (turn.phase[0] == 's') title = "Speaking";
+  else if (turn.phase[0] == 'w') title = "Waiting";
+  M5.Display.drawString(title, x + 12, y + 8);
+  M5.Display.setClipRect(x + 12, y + 28, w - 24, 44);
+  M5.Display.setTextColor(uiFg(), uiElevated());
+  const char* line = turn.answer[0] ? turn.answer : turn.user;
+  M5.Display.drawString(line, x + 12, y + 30);
+  M5.Display.clearClipRect();
 }
 
 void drawDetail(int index, int x0, int scroll) {
@@ -300,16 +368,29 @@ void drawDetail(int index, int x0, int scroll) {
     canvas.setTextColor(uiFg(), uiElevated());
     canvas.drawString(name, cardX + 12, y);
     canvas.setTextColor(accent ? uiAccent() : uiGrey(), uiElevated());
+    const int right = cardX + cardW - 10;
+    const int pillH = 28;
+    const int py = y - pillH / 2;
+    canvas.setTextDatum(middle_center);
     if (stepper) {
-      const int right = cardX + cardW - 14;
-      canvas.setTextDatum(middle_right);
-      canvas.drawString("+", right, y);
-      canvas.setTextDatum(middle_center);
-      canvas.drawString(value, right - 40, y);
-      canvas.drawString("-", right - 78, y);
+      canvas.fillRoundRect(right - 88, py, 36, pillH, 8, uiTrack());
+      canvas.drawRoundRect(right - 88, py, 36, pillH, 8, uiLine());
+      canvas.setTextColor(uiFg(), uiTrack());
+      canvas.drawString("-", right - 70, y);
+      canvas.setTextColor(uiFg(), uiElevated());
+      canvas.drawString(value, right - 44, y);
+      canvas.fillRoundRect(right - 36, py, 36, pillH, 8, uiAccent());
+      canvas.setTextColor(uiOnAccent(), uiAccent());
+      canvas.drawString("+", right - 18, y);
     } else {
-      canvas.setTextDatum(middle_right);
-      canvas.drawString(value, cardX + cardW - 12, y);
+      if (!value[0]) value = "Use";
+      const int pw = 86;
+      const uint16_t fill = accent ? uiAccent() : uiTrack();
+      const uint16_t ink = accent ? uiOnAccent() : uiFg();
+      canvas.fillRoundRect(right - pw, py, pw, pillH, 8, fill);
+      canvas.drawRoundRect(right - pw, py, pw, pillH, 8, accent ? uiAccent() : uiLine());
+      canvas.setTextColor(ink, fill);
+      canvas.drawString(value, right - pw / 2, y);
     }
   }
 }
@@ -370,7 +451,7 @@ void drawRail() {
   canvas.setFont(&fonts::FreeSansBold9pt7b);
   canvas.setTextDatum(middle_center);
   canvas.setTextColor(uiAccent(), uiElevated());
-  canvas.drawString("<", kRail / 2, height - kBack / 2);
+  canvas.drawString("Back", kRail / 2, height - kBack / 2);
   canvas.drawFastVLine(kRail - 1, kChrome, height - kChrome, uiLine());
 }
 
@@ -413,7 +494,30 @@ void presentSettings() {
   }
 }
 
+void presentWifi() {
+  int slide = (int)panelX;
+  if (slide < 0) slide = 0;
+  else if (slide > width) slide = width;
+
+  const bool split = slide > 0 && slide < width;
+  if (slide > 0) {
+    if (split) M5.Display.setClipRect(0, 0, slide, height);
+    presentHome();
+    if (split) M5.Display.clearClipRect();
+  }
+  if (slide < width) {
+    if (split) M5.Display.setClipRect(slide, 0, width - slide, height);
+    wifiUiDraw(canvas, heldPhase, width, height);
+    canvas.pushSprite(slide, 0);
+    if (split) M5.Display.clearClipRect();
+  }
+}
+
 void activateRow(int index, int row, int localX) {
+  const bool stepper = (index == 0 && row == 0) || (index == 1 && (row == 4 || row == 5));
+  if (stepper) {
+    if (!stepHit(localX)) return;
+  } else if (!valueHit(localX)) return;
   const int step = stepHit(localX);
   if (index == 0) {
     if (row == 0 && step) settingsSetBrightness(settingsBrightness() + (step > 0 ? 20 : -20));
@@ -442,7 +546,9 @@ void activateRow(int index, int row, int localX) {
 
 bool pressedStop(int x, int y) {
   if (heldPhase == CenterPhase::Rest) return false;
-  if (place == Place::Settings) return chromeStopContains(x, y, heldPhase, (int)panelX);
+  if (place == Place::Settings || place == Place::Wifi) {
+    return chromeStopContains(x, y, heldPhase, (int)panelX);
+  }
   const int ox = (int)(-page * (float)width);
   if (chromeStopContains(x, y, heldPhase, ox)) return true;
   return chromeStopContains(x, y, heldPhase, ox + width);
@@ -465,18 +571,37 @@ void tapAt(int x, int y) {
       if (index < 0 || index >= kTabs) return;
       const int localY = y - kChrome + (int)detailScroll[index];
       const int row = (localY - 8) / kRow;
-      if (row >= 0 && row < rowCount(index)) activateRow(index, row, x - kRail);
+      if (row < 0 || row >= rowCount(index)) return;
+      const int mid = 8 + row * kRow + kRow / 2;
+      if (localY < mid - 16 || localY >= mid + 16) return;
+      activateRow(index, row, x - kRail);
     }
     return;
   }
+  if (place == Place::Wifi) {
+    if (wifiUiBackContains(x, y)) {
+      panelTarget = (float)width;
+      logLine("shell: apps");
+      return;
+    }
+    wifiUiTap(x, y, width, height);
+    return;
+  }
   if (page < 0.5f) return;
-  const AppSpot spot = appSpot(0);
-  if (x >= spot.left && x < spot.left + spot.w && y >= spot.top && y < spot.top + spot.h) {
-    place = Place::Settings;
+  if (homeContains(x, y)) {
+    pageTarget = 0.f;
+    logLine("shell: home");
+    return;
+  }
+  for (int i = 0; i < 2; ++i) {
+    const AppSpot spot = appSpot(i);
+    if (!iconContains(spot, x, y)) continue;
+    place = i == 0 ? Place::Settings : Place::Wifi;
     panelX = (float)width;
     panelTarget = 0.f;
-    tabPos = tabTarget;
-    logLine("shell: settings");
+    if (i == 0) tabPos = tabTarget;
+    logLine(i == 0 ? "shell: settings" : "shell: wifi");
+    return;
   }
 }
 
@@ -487,6 +612,7 @@ void onPress(int x, int y) {
     return;
   }
   stopArm = false;
+  gestureUsed = false;
   tracking = true;
   axis = Axis::None;
   originX = x;
@@ -495,6 +621,7 @@ void onPress(int x, int y) {
   grabTab = tabPos;
   grabRail = railScroll;
   grabDetail = detailScroll[(int)clampf(floorf(tabPos + 0.5f), 0.f, (float)(kTabs - 1))];
+  if (place == Place::Wifi) wifiUiPress(y);
 }
 
 void onMove(int x, int y) {
@@ -504,6 +631,10 @@ void onMove(int x, int y) {
     axis = abs(dx) > abs(dy) ? Axis::Horizontal : Axis::Vertical;
   }
   if (axis == Axis::None) return;
+  if (place == Place::Wifi) {
+    if (axis == Axis::Vertical) wifiUiDrag(y);
+    return;
+  }
   if (place != Place::Settings) {
     if (axis == Axis::Horizontal) page = clampf(grabPage - dx / (float)width, 0.f, 1.f);
     return;
@@ -526,8 +657,16 @@ void onRelease(int x, int y) {
   const int dx = x - originX;
   const int dy = y - originY;
   tracking = false;
-  if (abs(dx) < 8 && abs(dy) < 8) {
+  // A stuck report and the real finger-up can both end the same gesture.
+  if (gestureUsed) return;
+  gestureUsed = true;
+  // A drag scrolls. It does not also press the control under the finger.
+  if (axis == Axis::None && abs(dx) < 8 && abs(dy) < 8) {
     tapAt(x, y);
+    return;
+  }
+  if (place == Place::Wifi && axis == Axis::Horizontal && !wifiUiLocksSwipe()) {
+    if (dx >= 28) panelTarget = (float)width;
     return;
   }
   if (place != Place::Settings && axis == Axis::Horizontal) {
@@ -553,14 +692,14 @@ void animate() {
     for (int i = 0; i < kTabs; ++i) detailScroll[i] = approach(detailScroll[i], detailTarget[i]);
   }
   panelX = approach(panelX, panelTarget);
-  if (place == Place::Settings && panelTarget >= width && panelX >= width - 0.5f) {
+  if ((place == Place::Settings || place == Place::Wifi) && panelTarget >= width && panelX >= width - 0.5f) {
     place = Place::Apps;
     panelX = 0.f;
     panelTarget = 0.f;
   }
   if (page < 0.02f && pageTarget == 0.f && place == Place::Rings) {
     // stay
-  } else if (page > 0.98f && pageTarget == 1.f && place != Place::Settings) {
+  } else if (page > 0.98f && pageTarget == 1.f && place != Place::Settings && place != Place::Wifi) {
     place = Place::Apps;
   } else if (page < 0.02f && pageTarget == 0.f && place == Place::Apps) {
     place = Place::Rings;
@@ -568,7 +707,8 @@ void animate() {
 }
 
 bool homeMoving() {
-  return fabsf(page - pageTarget) > 0.004f || (tracking && place != Place::Settings);
+  return fabsf(page - pageTarget) > 0.004f ||
+         (tracking && place != Place::Settings && place != Place::Wifi);
 }
 
 }  // namespace
@@ -577,6 +717,7 @@ void shellBegin() {
   width = M5.Display.width();
   height = M5.Display.height();
   stage.begin();
+  wifiUiBegin();
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   ready = canvas.createSprite(width, height);
@@ -615,18 +756,25 @@ void shellTick(CenterPhase phase) {
       stillMs = millis();
     }
     onMove(touch.x, touch.y);
-    // A stuck finger report keeps the same point and blocks every tap.
-    if (static_cast<int32_t>(millis() - stillMs) > 600) onRelease(lastX, lastY);
+    // A finger that rests is not a tap. End the gesture so the next one can start.
+    if (static_cast<int32_t>(millis() - stillMs) > 600) {
+      tracking = false;
+      gestureUsed = true;
+    }
   } else if (tracking && !pressed) {
     onRelease(lastX, lastY);
   }
   settleScrolls();
   animate();
+  wifiUiSetOpen(place == Place::Wifi);
+  wifiUiService();
 
   const uint32_t start = millis();
   const bool settingsVisible = place == Place::Settings;
-  if (!settingsVisible && !homeMoving() && pageTarget == 0.f) {
+  const bool wifiVisible = place == Place::Wifi;
+  if (!settingsVisible && !wifiVisible && !homeMoving() && pageTarget == 0.f) {
     stage.tick();
+    if (voicePhoneTurn().active) drawPhoneCard();
     return;
   }
 
@@ -635,6 +783,7 @@ void shellTick(CenterPhase phase) {
     return;
   }
   if (settingsVisible) presentSettings();
+  else if (wifiVisible) presentWifi();
   else presentHome();
   const uint32_t spent = millis() - start;
   if (spent < 33) delay(33 - spent);

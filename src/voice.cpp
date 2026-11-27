@@ -9,6 +9,8 @@
 
 #include <atomic>
 
+#include <freertos/portmacro.h>
+
 namespace {
 
 M5ModuleLLM g_module;
@@ -44,6 +46,16 @@ uint32_t g_holdUntil = 0;
 String g_raw;
 String g_thought;
 String g_answer;
+bool g_phoneTurn = false;
+char g_phoneIn[121] = "";
+std::atomic<uint8_t> g_phoneReq{0};
+uint32_t g_phoneSince = 0;
+portMUX_TYPE g_phoneMux = portMUX_INITIALIZER_UNLOCKED;
+char g_pubUser[121] = "";
+char g_pubThought[160] = "";
+char g_pubAnswer[200] = "";
+char g_pubPhase[12] = "ready";
+uint16_t g_pubGen = 0;
 bool g_haveAnswer = false;
 SpeechVoice g_loadedVoice = SpeechVoice::American;
 bool g_voiceFailed = false;
@@ -706,6 +718,53 @@ void trimHistoryForSummary() {
   }
 }
 
+void clipCopy(char* dest, size_t max, const String& src) {
+  size_t n = 0;
+  while (n + 1 < max && n < src.length()) {
+    char c = src[n];
+    if (c == '\r') c = ' ';
+    dest[n] = c;
+    n++;
+  }
+  dest[n] = '\0';
+}
+
+void splitStream(const String& raw, String& thought, String& answer) {
+  String lower = raw;
+  lower.toLowerCase();
+  const int open = lower.indexOf("<think>");
+  const int close = lower.lastIndexOf("</think>");
+  if (open >= 0 && close >= open) {
+    thought = raw.substring(open + 7, close);
+    answer = raw.substring(close + 8);
+  } else if (open >= 0) {
+    thought = raw.substring(open + 7);
+    answer = "";
+  } else {
+    thought = "";
+    answer = raw;
+  }
+  thought.trim();
+  answer.trim();
+}
+
+void publishPhone(const char* phase, const String& user, const String& thought, const String& answer,
+                   bool nextGen) {
+  char thoughtBuf[160];
+  char answerBuf[200];
+  char userBuf[121];
+  clipCopy(userBuf, sizeof(userBuf), user);
+  clipCopy(thoughtBuf, sizeof(thoughtBuf), thought);
+  clipCopy(answerBuf, sizeof(answerBuf), answer);
+  portENTER_CRITICAL(&g_phoneMux);
+  memcpy(g_pubUser, userBuf, sizeof(g_pubUser));
+  memcpy(g_pubThought, thoughtBuf, sizeof(g_pubThought));
+  memcpy(g_pubAnswer, answerBuf, sizeof(g_pubAnswer));
+  snprintf(g_pubPhase, sizeof(g_pubPhase), "%s", phase);
+  if (nextGen) g_pubGen++;
+  portEXIT_CRITICAL(&g_phoneMux);
+}
+
 void sendQuestion(const String& question) {
   g_lastUser = question;
   String prompt;
@@ -864,6 +923,8 @@ void cutTurn() {
   dropReply();
   g_heard = "";
   g_ask = false;
+  g_phoneTurn = false;
+  g_phoneReq.store(0);
   forgetConversation();
   setPhase(CenterPhase::Rest);
   logLine("voice: stop");
@@ -965,6 +1026,30 @@ void voiceTask(void*) {
   uint32_t nextBeat = millis() + 20000;
   for (;;) {
     if (g_stop.exchange(0)) cutTurn();
+    if (g_phoneReq.load() == 1 && idle()) {
+      g_phoneReq.store(2);
+      g_phoneSince = millis();
+      g_phoneTurn = true;
+      g_thought = "";
+      publishPhone("think", g_phoneIn, "", "", false);
+      askQuestion(g_phoneIn);
+    } else if (g_phoneReq.load() == 2) {
+      String thought;
+      String answer;
+      splitStream(g_raw, thought, answer);
+      if (thought.isEmpty()) thought = g_thought;
+      publishPhone("think", g_phoneIn, thought, answer, false);
+      if (g_phoneSince && static_cast<int32_t>(millis() - g_phoneSince) > 45000) {
+        g_phoneTurn = false;
+        g_phoneReq.store(0);
+        publishPhone("ready", g_phoneIn, "", "Tiny Arcane did not answer.", true);
+        setPhase(CenterPhase::Rest);
+        logLine("voice: phone question timed out");
+      }
+    } else if (g_phoneReq.load() == 3 && g_phoneSince &&
+               static_cast<int32_t>(millis() - g_phoneSince) > 8000) {
+      g_phoneReq.store(0);
+    }
     const int volume = settingsVolume();
     if (volume != g_appliedVolume) applyVolume(volume);
     if (g_resumeQuestion) {
@@ -976,7 +1061,16 @@ void voiceTask(void*) {
       g_haveAnswer = false;
       const String text = g_answer;
       g_answer = "";
-      if (!g_quiet) {
+      if (g_phoneTurn) {
+        g_phoneTurn = false;
+        publishPhone("speak", g_lastUser, g_thought, text, true);
+        g_phoneReq.store(3);
+        g_phoneSince = millis();
+        setPhase(CenterPhase::Speak);
+        g_speakUntil = millis() + 2500;
+        if (!text.isEmpty()) rememberTurn(g_lastUser, text);
+        logLine("voice: phone will speak");
+      } else if (!g_quiet) {
         say(text, false);
         if (!text.isEmpty() && g_phase.load() == static_cast<uint8_t>(CenterPhase::Speak)) {
           rememberTurn(g_lastUser, text);
@@ -1081,6 +1175,40 @@ VoiceLoadInfo voiceLoad() {
 
 CenterPhase voicePhase() {
   return static_cast<CenterPhase>(g_phase.load());
+}
+
+bool voicePhoneAsk(const char* text) {
+  if (!text || text[0] == '\0') return false;
+  const uint8_t state = g_phoneReq.load();
+  if (state == 1 || state == 2) return false;
+  size_t n = 0;
+  while (text[n] && n + 1 < sizeof(g_phoneIn)) {
+    g_phoneIn[n] = text[n];
+    n++;
+  }
+  g_phoneIn[n] = '\0';
+  while (n && (g_phoneIn[n - 1] == ' ' || g_phoneIn[n - 1] == '\n')) {
+    g_phoneIn[--n] = '\0';
+  }
+  if (!g_phoneIn[0]) return false;
+  g_phoneReq.store(1);
+  logf("voice: phone asked %s\n", g_phoneIn);
+  return true;
+}
+
+PhoneTurn voicePhoneTurn() {
+  PhoneTurn turn;
+  portENTER_CRITICAL(&g_phoneMux);
+  memcpy(turn.phase, g_pubPhase, sizeof(turn.phase));
+  memcpy(turn.user, g_pubUser, sizeof(turn.user));
+  memcpy(turn.thought, g_pubThought, sizeof(turn.thought));
+  memcpy(turn.answer, g_pubAnswer, sizeof(turn.answer));
+  turn.gen = g_pubGen;
+  portEXIT_CRITICAL(&g_phoneMux);
+  const uint8_t state = g_phoneReq.load();
+  turn.busy = state == 1 || state == 2;
+  turn.active = state != 0;
+  return turn;
 }
 
 VoiceBootInfo voiceBoot() {

@@ -38,3 +38,18 @@ struct VoiceLoadInfo {
 };
 
 VoiceLoadInfo voiceLoad();
+
+// A message typed on a paired phone. The module stays quiet for that turn.
+// The phone speaks the answer.
+struct PhoneTurn {
+  bool active;
+  bool busy;
+  uint16_t gen;
+  char phase[12];
+  char user[121];
+  char thought[160];
+  char answer[200];
+};
+
+bool voicePhoneAsk(const char* text);
+PhoneTurn voicePhoneTurn();

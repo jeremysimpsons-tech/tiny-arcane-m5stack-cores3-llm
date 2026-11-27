@@ -53,9 +53,11 @@ Rings stay page one. Swipe to an icon page, six apps at most, Settings first (D-
 - [x] After an answer, Listening stays open and the conversation is kept until silence, Stop, or a new wake
 - [ ] The thoughts stay available on a screen
 
-## Phase 6 — iPhone window `[ ]`
+## Phase 6 — iPhone window `[~]`
 
-The Core S3 serves its own page. The phone layout is separate: larger type, thumb reach, on-screen keyboard. Same colors and the same four states. Pairing does not involve the laptop (D-001, D-002). This page is pulled forward with the settings work (D-018).
+The Core S3 serves its own page. Settings chooses Simple or Rich (D-028). The phone and Tiny Arcane share a network either on Tiny Arcane's own Wi-Fi or on a house network, and both ways still require the QR and the short code. Pairing does not involve the laptop (D-001, D-002).
+
+- [~] Wi-Fi icon, nearby list, shared-code scan, hotspot settings, and the pairing page
 
 ## Phase 7 — Model shelf `[ ]`
 
@@ -63,6 +65,7 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Releases
 
+- v0.8.0 — A phone pairs on the house network or the hotspot. Wi-Fi and Settings use drawn buttons. Back returns to the icons, and Home returns to the rings. After pairing, the phone opens the conversation and speaks the reply.
 - v0.7.1 — The home Settings mark is a gear sized for six apps, and a missed finger-up no longer leaves taps dead.
 - v0.7.0 — After Hi and after each answer, Listening stays open for a saved wait. A follow-up keeps the conversation until silence, Stop, or a new wake.
 - v0.6.0 — Settings chooses the English voice, the speaker level, and which Whisper and text model are loaded. The speaker says the answer only. Test plays the selected voice.
@@ -78,6 +81,11 @@ Two text models for the voice chain, one loaded at a time (D-020). Spare packs c
 
 ## Changelog
 
+- 2026-11-23 — Wi-Fi and Settings use drawn buttons on cards. A swipe no longer presses the row. Back returns to the app grid, and Home on the grid returns to the rings. After pairing, the phone opens the conversation and speaks the reply (D-029). Released as v0.8.0.
+- 2026-11-23 — Pairing stays on after it is switched on. A second touch report on that row a few seconds later is ignored (D-027). Released as v0.8.0.
+- 2026-11-23 — Opening Wi-Fi from the icon page stays open. Hotspot, House, and Pairing are separate switches. House is the one that starts on (D-028). Released as v0.8.0.
+- 2026-11-23 — The Wi-Fi icon lists nearby networks, scans a shared Wi-Fi code, and sets Tiny Arcane's own hotspot. A phone pairs with the QR or the short code (D-028). Released as v0.8.0.
+- 2026-11-23 — The phone page will be Simple or Rich, chosen in Settings. The phone reaches Tiny Arcane on its own Wi-Fi or on a shared house network, and both ways require pairing (D-028). Released as v0.8.0.
 - 2026-11-23 — The home Settings mark is a gear with no tile behind it, sized so six apps fit in two rows of three. The label is unchanged. A Settings gesture that misses finger-up no longer leaves taps dead (D-027). Released as v0.7.1.
 - 2026-11-23 — After Hi and after each answer, Listening stays open for the saved wait, 5 seconds by default. A follow-up keeps the conversation. At about 80% of the 128-token window the model keeps a few words and continues. Silence, Stop, or a new wake forgets it (D-023, D-026). Released as v0.7.0.
 - 2026-11-22 — Speaker volume uses the audio unit's playback setup. The old command was rejected, and a voice change that cannot unload keeps the voice that is still loaded (D-022). Released as v0.6.0.

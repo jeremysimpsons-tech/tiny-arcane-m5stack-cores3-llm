@@ -1,6 +1,7 @@
 #include <M5Unified.h>
 #include <esp_system.h>
 
+#include "link.h"
 #include "log.h"
 #include "settings.h"
 #include "shell.h"
@@ -117,11 +118,15 @@ void setup() {
 void loop() {
   static uint32_t heldAt = 0;
   const uint32_t now = millis();
-  if (static_cast<int32_t>(now - heldAt) >= 1000) {
-    holdRails(false);
-    heldAt = now;
+  // The camera borrows the internal I2C. Leave the power chip and the touch
+  // chip alone until the lens is released.
+  if (!linkCameraBusy()) {
+    if (static_cast<int32_t>(now - heldAt) >= 1000) {
+      holdRails(false);
+      heldAt = now;
+    }
+    M5.update();
   }
-  M5.update();
   if (g_screen == Screen::Splash) {
     g_splash.tick();
     if (g_splash.done()) g_screen = Screen::Hold;

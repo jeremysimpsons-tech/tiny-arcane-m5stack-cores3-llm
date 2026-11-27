@@ -174,4 +174,23 @@ Stop, a silent listen window, and a new wake phrase each forget the conversation
 
 The home Settings mark is a gear, drawn on the page with no tile behind it. It is sized for six apps, three across and two down, with space between them. The label under it stays the same size.
 
-A tab swipe can miss its finger-up while the screen is drawing. The gesture then stays open and taps do nothing until the touch chip gives up. A press and a release in the same sample are both handled. A report that sits on one point, or a finger that is already up, ends the gesture.
+A tab swipe can miss its finger-up while the screen is drawing. The gesture then stays open and taps do nothing until the touch chip gives up. A press and a release in the same sample are both handled. A report that sits on one point, or a finger that is already up, ends the gesture. That ending counts once. The touch chip often reports the same spot again a few seconds later, and a second report must not flip a switch back.
+
+## D-029 — Buttons, Back, Home, and the phone conversation (2026-11-23)
+
+A control is a drawn button. The card around it is not a control. A swipe on the card scrolls and does not press the button. This is the pattern for the screens that exist and for screens added later.
+
+Back, on Wi-Fi and on Settings, returns to the app grid. Home, on the app grid, returns to the rings.
+
+After a phone pairs, it shows a short Paired message, then the conversation and the settings that already exist. Thinking stays collapsed until it is opened. The answer streams. The Core S3 shows that turn on the rings. The module stays quiet for a typed turn, and the phone speaks the words.
+
+## D-028 — Phone pages and two ways onto a network (2026-11-23)
+
+The phone page is served by the Core S3. Settings chooses Simple or Rich. Simple is a hand-built page. Rich is a larger JavaScript page, built after Simple works. Both use the laptop phone's colors and the Akita. The thread collapses thinking until it is opened, and the answer streams. A phone-started turn leaves the rings and shows that turn as a stream on the Core S3, kept on the latest line, scrolling with the finger. The speaker for a phone-started turn is a setting, Phone or Device, and Phone is the default. A wake phrase still uses the module speaker. Several phones can be paired, and the device can forget one.
+
+There are two ways for the phone and Tiny Arcane to share a network, and both require the QR and the short code. Joining a network is not pairing.
+
+- Tiny Arcane opens its own Wi-Fi. The Wi-Fi app sets the name, the password, whether it is hidden, and how many phones can join. The channel stays automatic so it can match a house network. It is 2.4 GHz and WPA2.
+- Tiny Arcane joins a house network picked from a nearby list, the way a phone lists networks, or from a Wi-Fi QR held up to the Core S3 camera. The phone is already on that network.
+
+A Wi-Fi icon sits beside Settings. The usual path is the house network: Hotspot starts off, House and Pairing start on. Each of those three can be turned off on the Wi-Fi screen. The chip can run the hotspot and the house connection together. They are separate switches so one can be off while the other is in use. A spoken command to join, and a Bluetooth keyboard, come later. The iPhone types on the page once it is on one of those networks.
